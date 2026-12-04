@@ -52,6 +52,17 @@ use the same value semantics. Legacy exports decode unchanged. Fixed/ad-hoc and
 Adaptive recovery, swaps, last-used defaults, locking, and comparison all carry
 the selected units without reinterpreting set base weights.
 
+## Ad hoc workout dates
+
+The Log tab dates a workout at the moment it is saved unless the date picker was
+moved; the picker resets after each save. A completed Off-Schedule workout's
+date can be corrected from its session detail in History (**Correct Date**).
+The correction moves the session and the profile/feedback rows written with it,
+never sets, refuses future dates and program workouts, and rewrites the
+session's existing export file in place so recovery never sees the old date.
+Direct export delivers the corrected payload as a new record with the same
+`session_id`; consumers should keep the latest record per session.
+
 ## What Counts As History
 
 The History tab opens in **Movements**: recent-first movement browsing with always-visible

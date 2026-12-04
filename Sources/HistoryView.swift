@@ -652,12 +652,22 @@ private struct SessionDetailView: View {
 
     let session: Session
     @State private var exportError: String?
+    @State private var dateCorrection: Date?
 
     var body: some View {
         List {
             Section("Summary") {
                 LabeledContent("Date") {
                     Text(session.finishedAt ?? session.createdAt, style: .date)
+                }
+                if AdHocSessionDateService.canCorrect(session) {
+                    LabeledContent("Time") {
+                        Text(session.finishedAt ?? session.createdAt, style: .time)
+                    }
+                    Button("Correct Date") {
+                        dateCorrection = session.finishedAt ?? session.createdAt
+                    }
+                    .accessibilityIdentifier("history.correctDate")
                 }
                 LabeledContent("Cycle") {
                     Text(cycleName)
@@ -757,6 +767,39 @@ private struct SessionDetailView: View {
             }
         }
         .navigationTitle("Session Detail")
+        .sheet(isPresented: Binding(
+            get: { dateCorrection != nil },
+            set: { if !$0 { dateCorrection = nil } }
+        )) {
+            NavigationStack {
+                Form {
+                    DatePicker(
+                        "Date",
+                        selection: Binding(
+                            get: { dateCorrection ?? .now },
+                            set: { dateCorrection = $0 }
+                        ),
+                        in: ...Date()
+                    )
+                    .accessibilityIdentifier("history.correctDate.picker")
+                    Text("Changes when this workout was done. Sets are not changed. The export is rewritten.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .navigationTitle("Correct Date")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { dateCorrection = nil }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") { applyDateCorrection() }
+                            .accessibilityIdentifier("history.correctDate.save")
+                    }
+                }
+            }
+            .presentationDetents([.medium])
+        }
         .alert("Session Error", isPresented: .constant(exportError != nil), actions: {
             Button("OK") { exportError = nil }
         }, message: {
@@ -840,6 +883,22 @@ private struct SessionDetailView: View {
             session.exportStatus = .failed
             exportError = error.localizedDescription
         }
+    }
+
+    private func applyDateCorrection() {
+        guard let newDate = dateCorrection else { return }
+        dateCorrection = nil
+        do {
+            guard try AdHocSessionDateService.correctDate(
+                sessionId: session.id, to: newDate, modelContext: modelContext
+            ) else { return }
+        } catch {
+            modelContext.rollback()
+            exportError = error.localizedDescription
+            return
+        }
+        // The date is saved; a failed export stays pending for the usual retries.
+        retryExport()
     }
 }
 

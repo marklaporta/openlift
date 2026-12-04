@@ -38,6 +38,7 @@ Key source files:
 | `ResistanceProfileService.swift` | Per-occurrence cable/stack/VOLTRA profiles |
 | `SessionExportService.swift` | Completed/draft JSON, hydration metadata, fail-closed filtering |
 | `StoreBackupService.swift` | Local store backup snapshots |
+| `AdHocSessionDateService.swift` | Date correction for completed Off-Schedule workouts |
 | `DirectExportService.swift` | Optional best-effort private HTTPS delivery |
 
 ## Current Clustered Fixed Cycle

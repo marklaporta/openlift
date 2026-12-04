@@ -10,6 +10,7 @@
 		DA2300000000000000000001 /* MovementHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2300000000000000000002; };
 		D20260920100000000000001 /* ProgramAgentBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20260920100000000000002; };
 		D20260920000000000000003 /* WorkoutNumericField.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20260920000000000000004 /* WorkoutNumericField.swift */; };
+		D20261203000000000000001 /* AdHocSessionDateService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20261203000000000000002 /* AdHocSessionDateService.swift */; };
 		D20260920000000000000001 /* InputResponsivenessProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20260920000000000000002 /* InputResponsivenessProbe.swift */; };
 		C95000000000000000000001 /* ProgramImportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C96000000000000000000001; };
 		C93000000000000000000002 /* BundledClusterPrograms.swift in Sources */ = {isa = PBXBuildFile; fileRef = C94000000000000000000002 /* BundledClusterPrograms.swift */; };
@@ -73,6 +74,7 @@
 		DA2300000000000000000002 /* MovementHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MovementHistory.swift; sourceTree = "<group>"; };
 		D20260920100000000000002 /* ProgramAgentBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgramAgentBridge.swift; sourceTree = "<group>"; };
 		D20260920000000000000004 /* WorkoutNumericField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutNumericField.swift; sourceTree = "<group>"; };
+		D20261203000000000000002 /* AdHocSessionDateService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdHocSessionDateService.swift; sourceTree = "<group>"; };
 		D20260920000000000000002 /* InputResponsivenessProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputResponsivenessProbe.swift; sourceTree = "<group>"; };
 		C96000000000000000000001 /* ProgramImportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgramImportService.swift; sourceTree = "<group>"; };
 		C94000000000000000000002 /* BundledClusterPrograms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundledClusterPrograms.swift; sourceTree = "<group>"; };
@@ -216,6 +218,7 @@
 				C0C100000000000000000002 /* GripperLoadPresentation.swift */,
 				D20260920000000000000002 /* InputResponsivenessProbe.swift */,
 				D20260920000000000000004 /* WorkoutNumericField.swift */,
+				D20261203000000000000002 /* AdHocSessionDateService.swift */,
 				9275815CF668B77423798D35 /* WorkoutView.swift */,
 			);
 			path = Sources;
@@ -390,6 +393,7 @@
 				C0C100000000000000000001 /* GripperLoadPresentation.swift in Sources */,
 				D20260920000000000000001 /* InputResponsivenessProbe.swift in Sources */,
 				D20260920000000000000003 /* WorkoutNumericField.swift in Sources */,
+				D20261203000000000000001 /* AdHocSessionDateService.swift in Sources */,
 				978168F33A22E2B56E3A59B8 /* WorkoutView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
