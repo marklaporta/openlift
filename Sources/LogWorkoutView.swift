@@ -1,8 +1,33 @@
 import SwiftUI
 import SwiftData
 
+/// The date an ad hoc workout is saved under.
+///
+/// The Log tab is built once and lives as long as the app process, so a date
+/// captured when the tab was created is stale by the time a workout is saved:
+/// a workout logged days later was filed under the day the app was opened.
+/// Unless the picker was moved, the date is read when it is used.
+struct LogWorkoutDate: Equatable {
+    /// Set only when the user moves the date picker.
+    private(set) var chosen: Date?
+
+    func resolved(now: Date = .now) -> Date {
+        chosen ?? now
+    }
+
+    mutating func choose(_ date: Date) {
+        chosen = date
+    }
+
+    /// Called after a save so the next workout defaults to its own time.
+    mutating func reset() {
+        chosen = nil
+    }
+}
+
 struct LogWorkoutView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @Query private var exercises: [Exercise]
     @Query private var activeCycles: [ActiveCycleInstance]
     @Query private var templates: [CycleTemplate]
@@ -13,7 +38,10 @@ struct LogWorkoutView: View {
     @Query private var resistanceProfiles: [ExerciseResistanceProfile]
 
     @State private var name = "Off-Schedule"
-    @State private var date = Date()
+    @State private var workoutDate = LogWorkoutDate()
+    /// What the picker shows while no date has been chosen; refreshed whenever
+    /// the tab appears or the app returns to the foreground.
+    @State private var displayedNow = Date()
     @State private var exerciseDrafts: [LogExerciseDraft] = []
     @State private var errorMessage: String?
     @State private var savedMessage: String?
@@ -30,7 +58,14 @@ struct LogWorkoutView: View {
             Form {
                 Section("Workout") {
                     TextField("Name", text: $name)
-                    DatePicker("Date", selection: $date)
+                    DatePicker(
+                        "Date",
+                        selection: Binding(
+                            get: { workoutDate.resolved(now: displayedNow) },
+                            set: { workoutDate.choose($0) }
+                        )
+                    )
+                    .accessibilityIdentifier("log.datePicker")
                 }
 
                 ForEach($exerciseDrafts) { $exerciseDraft in
@@ -213,9 +248,13 @@ struct LogWorkoutView: View {
                 }
             }
             .onAppear {
+                displayedNow = Date()
                 if exerciseDrafts.isEmpty {
                     addExercise()
                 }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { displayedNow = Date() }
             }
             .alert("Cannot Save Workout", isPresented: .constant(errorMessage != nil), actions: {
                 Button("OK") { errorMessage = nil }
@@ -340,6 +379,7 @@ struct LogWorkoutView: View {
     }
 
     private func saveWorkout() {
+        let date = workoutDate.resolved()
         do {
             guard let cycle = activeCycles.first else {
                 throw LogWorkoutError.noActiveCycle
@@ -423,6 +463,8 @@ struct LogWorkoutView: View {
             try modelContext.save()
             SessionExportService.deliverPendingInBackground(modelContainer: modelContext.container)
             savedMessage = "Saved to History."
+            workoutDate.reset()
+            displayedNow = Date()
             exerciseDrafts = []
             addExercise()
         } catch {
