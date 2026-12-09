@@ -3,7 +3,7 @@ import SwiftData
 
 struct RootTabView: View {
     private enum Tab: Hashable {
-        case log, workout, history, legacyTestAdministration
+        case log, workout, history, settings, legacyTestAdministration
     }
 
     @Environment(\.scenePhase) private var scenePhase
@@ -29,6 +29,12 @@ struct RootTabView: View {
                     Label("History", systemImage: "clock.arrow.circlepath")
                 }
                 .tag(Tab.history)
+
+            OpenLiftSettingsView()
+                .tabItem {
+                    Label("Settings", systemImage: "gearshape")
+                }
+                .tag(Tab.settings)
             #if DEBUG
             if AppRuntime.isUITesting && ProcessInfo.processInfo.environment["OPENLIFT_LEGACY_ADMIN_UI"] == "1" {
                 CycleView()

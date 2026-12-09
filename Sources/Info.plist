@@ -24,6 +24,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSHealthShareUsageDescription</key>
+	<string>OpenLift reads only the workouts it saved itself, so the same session is never saved twice.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>When you turn this on in Settings, OpenLift saves each finished strength session to Apple Health as a workout.</string>
 	<key>OpenLiftICloudContainerIdentifier</key>
 	<string>$(OPENLIFT_ICLOUD_CONTAINER)</string>
 	<key>OpenLiftDirectExportEndpoint</key>

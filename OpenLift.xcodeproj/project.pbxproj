@@ -51,6 +51,11 @@
 		F1000000000000000000000C /* AdaptiveWorkoutService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2000000000000000000000C /* AdaptiveWorkoutService.swift */; };
 		C91000000000000000000001 /* WorkoutCompletionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C92000000000000000000001 /* WorkoutCompletionService.swift */; };
 		F1000000000000000000000E /* AdaptiveWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2000000000000000000000E /* AdaptiveWorkoutView.swift */; };
+		E1A100000000000000000001 /* AppleHealthSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A100000000000000000002 /* AppleHealthSync.swift */; };
+		E1A100000000000000000003 /* AppleHealthSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A100000000000000000004 /* AppleHealthSettingsView.swift */; };
+		E1A100000000000000000005 /* HealthKitWorkoutWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A100000000000000000006 /* HealthKitWorkoutWriter.swift */; };
+		E1A100000000000000000007 /* HealthKitWorkoutWriterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A100000000000000000008 /* HealthKitWorkoutWriterTests.swift */; };
+		E1A100000000000000000009 /* AppleHealthIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A10000000000000000000A /* AppleHealthIntegrationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -125,6 +130,11 @@
 		F2000000000000000000000C /* AdaptiveWorkoutService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveWorkoutService.swift; sourceTree = "<group>"; };
 		C92000000000000000000001 /* WorkoutCompletionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutCompletionService.swift; sourceTree = "<group>"; };
 		F2000000000000000000000E /* AdaptiveWorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveWorkoutView.swift; sourceTree = "<group>"; };
+		E1A100000000000000000002 /* AppleHealthSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleHealthSync.swift; sourceTree = "<group>"; };
+		E1A100000000000000000004 /* AppleHealthSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleHealthSettingsView.swift; sourceTree = "<group>"; };
+		E1A100000000000000000006 /* HealthKitWorkoutWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitWorkoutWriter.swift; sourceTree = "<group>"; };
+		E1A100000000000000000008 /* HealthKitWorkoutWriterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitWorkoutWriterTests.swift; sourceTree = "<group>"; };
+		E1A10000000000000000000A /* AppleHealthIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleHealthIntegrationTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -143,6 +153,7 @@
 			children = (
 				1D10D8F4B1764F7AA8FE4C65 /* Config */,
 				EC261616F0A6B5B6EF9E2D61 /* Sources */,
+				E1A10000000000000000000B /* OpenLiftHealth */,
 				162F9BF98BBC5D63F65311DE /* Tests */,
 				1EED24E03D7B4DC89F44A579 /* UITests */,
 				C22DDD114F2C6FB8BABCFE82 /* Products */,
@@ -185,6 +196,8 @@
 				D20260920100000000000002 /* ProgramAgentBridge.swift */,
 				F2000000000000000000000E /* AdaptiveWorkoutView.swift */,
 				5BFA6838778B4C1F8BD337E6 /* AppRuntime.swift */,
+				E1A100000000000000000002 /* AppleHealthSync.swift */,
+				E1A100000000000000000004 /* AppleHealthSettingsView.swift */,
 				F6973607E1B44FC016352114 /* Assets.xcassets */,
 				A35F65E5A97D67A2045F686F /* BootstrapDataService.swift */,
 				F20000000000000000000046 /* ClusteredShrugRevision.swift */,
@@ -222,6 +235,24 @@
 				9275815CF668B77423798D35 /* WorkoutView.swift */,
 			);
 			path = Sources;
+			sourceTree = "<group>";
+		};
+		E1A10000000000000000000B /* OpenLiftHealth */ = {
+			isa = PBXGroup;
+			children = (
+				E1A100000000000000000006 /* HealthKitWorkoutWriter.swift */,
+				E1A10000000000000000000C /* Tests */,
+			);
+			path = OpenLiftHealth;
+			sourceTree = "<group>";
+		};
+		E1A10000000000000000000C /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				E1A100000000000000000008 /* HealthKitWorkoutWriterTests.swift */,
+				E1A10000000000000000000A /* AppleHealthIntegrationTests.swift */,
+			);
+			path = Tests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -395,6 +426,9 @@
 				D20260920000000000000003 /* WorkoutNumericField.swift in Sources */,
 				D20261203000000000000001 /* AdHocSessionDateService.swift in Sources */,
 				978168F33A22E2B56E3A59B8 /* WorkoutView.swift in Sources */,
+				E1A100000000000000000001 /* AppleHealthSync.swift in Sources */,
+				E1A100000000000000000003 /* AppleHealthSettingsView.swift in Sources */,
+				E1A100000000000000000005 /* HealthKitWorkoutWriter.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -402,6 +436,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E1A100000000000000000007 /* HealthKitWorkoutWriterTests.swift in Sources */,
+				E1A100000000000000000009 /* AppleHealthIntegrationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

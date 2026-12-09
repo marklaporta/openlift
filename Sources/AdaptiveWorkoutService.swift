@@ -1262,6 +1262,9 @@ enum AdaptiveWorkoutService {
         let priorFinishedAt = session.finishedAt
         let priorExportStatus = session.exportStatus
         let priorPlanStatus = plan.status
+        // Rows that completion keeps (locked, reps > 0). Captured before any delete so
+        // the Apple Health hook never reads a deleted model.
+        let healthCompletedEntries = sessionEntries.filter { $0.isLocked && $0.reps > 0 }
         do {
             for entry in sessionEntries where !entry.isLocked || entry.reps <= 0 {
                 modelContext.delete(entry)
@@ -1271,6 +1274,8 @@ enum AdaptiveWorkoutService {
             session.exportStatus = .pending
             plan.status = .completed
             try save(modelContext)
+            // Apple Health (opt-in, default off): only after OpenLift's own save succeeded.
+            AppleHealthSync.shared.recordCompleted(HealthSessionSnapshot(adaptiveSession: session, completedEntries: healthCompletedEntries))
         } catch {
             modelContext.processPendingChanges()
             modelContext.rollback()

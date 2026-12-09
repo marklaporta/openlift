@@ -259,6 +259,9 @@ enum WorkoutCompletionService {
             }
             try cycle.validate(template: template)
             try save(modelContext)
+            // Apple Health (opt-in, default off): only after OpenLift's own save succeeded.
+            // Never throws, never blocks, and cannot roll back the completion.
+            AppleHealthSync.shared.recordCompleted(HealthSessionSnapshot(session: session, completedEntries: retainedSessionEntries))
         } catch {
             modelContext.processPendingChanges()
             modelContext.rollback()
