@@ -468,8 +468,13 @@ enum SessionExportService {
     @MainActor
     private static func performBackgroundExportRetry(modelContainer: ModelContainer) async {
         let modelContext = ModelContext(modelContainer)
+        // This task runs on the main actor; build the live environment off-main so a
+        // cold iCloud container lookup cannot freeze the UI and still reaches iCloud.
+        let environment = await Task.detached(priority: .utility) { ExportEnvironment.live() }.value
         do {
-            _ = try await retryPendingCompletedSessionExportsAsync(modelContext: modelContext)
+            _ = try await retryPendingCompletedSessionExportsAsync(
+                modelContext: modelContext, environment: environment
+            )
         } catch {
             logger.error("Background export retry failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -1854,6 +1859,7 @@ enum SessionExportService {
 
     private static let containerURLLock = NSLock()
     private static var cachedContainerURL: URL?
+    private static var isWarmingContainerURL = false
 
     /// `url(forUbiquityContainerIdentifier:)` is documented as expensive and explicitly
     /// not for the main thread, and it returns nil until iCloud finishes coming up. The
@@ -1863,16 +1869,67 @@ enum SessionExportService {
     /// This sits inside `ExportEnvironment.live()` rather than wrapping one accessor, so
     /// the export write path gets it too. Only a successful lookup is cached, so a nil
     /// keeps retrying until iCloud is ready and is then never paid for again.
-    static func cachedUbiquityURL(for identifier: String) -> URL? {
-        containerURLLock.lock()
-        defer { containerURLLock.unlock() }
-        if let cachedContainerURL {
-            return cachedContainerURL
+    ///
+    /// The main thread never performs the lookup, and never waits on another thread's
+    /// lookup: when iCloud was slow to answer at launch, the blocked main thread left the
+    /// app on a black screen until the lookup returned. A main-thread caller gets the
+    /// cached URL, or nil while a background lookup warms the cache. Main-thread export
+    /// writes then fall back to the local mirror and stay pending for the next retry.
+    static func cachedUbiquityURL(
+        for identifier: String,
+        isMainThread: Bool = Thread.isMainThread,
+        resolve: @escaping (String) -> URL? = { FileManager.default.url(forUbiquityContainerIdentifier: $0) }
+    ) -> URL? {
+        if let cached = readCachedContainerURL() { return cached }
+        if isMainThread {
+            warmUbiquityURL(for: identifier, resolve: resolve)
+            return nil
         }
-        let resolved = FileManager.default.url(forUbiquityContainerIdentifier: identifier)
-        cachedContainerURL = resolved
+        let resolved = resolve(identifier)
+        if let resolved { storeCachedContainerURL(resolved) }
         return resolved
     }
+
+    /// Starts one background lookup at a time. Safe to call from any thread.
+    static func warmUbiquityURL(
+        for identifier: String? = configuredContainerIdentifier(),
+        resolve: @escaping (String) -> URL? = { FileManager.default.url(forUbiquityContainerIdentifier: $0) }
+    ) {
+        guard let identifier, !AppRuntime.isUITesting else { return }
+        containerURLLock.lock()
+        let shouldStart = cachedContainerURL == nil && !isWarmingContainerURL
+        if shouldStart { isWarmingContainerURL = true }
+        containerURLLock.unlock()
+        guard shouldStart else { return }
+        DispatchQueue.global(qos: .utility).async {
+            let resolved = resolve(identifier)
+            containerURLLock.lock()
+            if let resolved, cachedContainerURL == nil { cachedContainerURL = resolved }
+            isWarmingContainerURL = false
+            containerURLLock.unlock()
+        }
+    }
+
+    private static func readCachedContainerURL() -> URL? {
+        containerURLLock.lock()
+        defer { containerURLLock.unlock() }
+        return cachedContainerURL
+    }
+
+    private static func storeCachedContainerURL(_ url: URL) {
+        containerURLLock.lock()
+        if cachedContainerURL == nil { cachedContainerURL = url }
+        containerURLLock.unlock()
+    }
+
+    #if DEBUG
+    static func resetCachedUbiquityURLForTesting() {
+        containerURLLock.lock()
+        cachedContainerURL = nil
+        isWarmingContainerURL = false
+        containerURLLock.unlock()
+    }
+    #endif
 
     static func iCloudContainerURL() -> URL? {
         ExportEnvironment.live().iCloudContainerURL

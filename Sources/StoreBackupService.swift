@@ -108,7 +108,7 @@ enum StoreBackupService {
     @MainActor
     static func mirrorStoreIfNeeded(
         modelContext: ModelContext,
-        environment: SessionExportService.ExportEnvironment = .live(),
+        environment: SessionExportService.ExportEnvironment? = nil,
         now: Date = .now
     ) {
         guard !AppRuntime.isUITesting, !isMirroring else { return }
@@ -118,9 +118,12 @@ enum StoreBackupService {
         isMirroring = true
         Task.detached(priority: .utility) {
             defer { Task { @MainActor in isMirroring = false } }
-            guard needsSnapshot(dateKey: dateKey, environment: environment) else { return }
+            // Resolved here, not as a main-actor default argument: the live
+            // environment's iCloud container lookup can block for a long time.
+            let resolved = environment ?? .live()
+            guard needsSnapshot(dateKey: dateKey, environment: resolved) else { return }
             do {
-                _ = try mirrorStore(storeURL: storeURL, dateKey: dateKey, environment: environment)
+                _ = try mirrorStore(storeURL: storeURL, dateKey: dateKey, environment: resolved)
             } catch {
                 logger.error("Store backup failed: \(error.localizedDescription, privacy: .public)")
             }

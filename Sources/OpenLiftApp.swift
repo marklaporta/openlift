@@ -398,6 +398,9 @@ struct OpenLiftApp: App {
 
     init() {
         guard !AppRuntime.isUITesting else { return }
+        // Resolve the iCloud container off-main before any view asks for it; main-thread
+        // callers only ever read this cache and never block on the lookup.
+        SessionExportService.warmUbiquityURL()
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: SessionExportService.backgroundRefreshIdentifier,
             using: nil

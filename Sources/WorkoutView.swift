@@ -1757,8 +1757,15 @@ struct WorkoutView: View {
 
     private func prepareWorkoutState(now: Date = .now) async {
         refreshLocalDate(now)
+        // Reading and decoding every workout export (local and iCloud) grows with
+        // history, and resolving the iCloud container can block for a long time.
+        // Doing either on the main actor at launch froze the first screen, so the
+        // files are read off-main once and handed to the synchronous bootstrap.
+        let exports = await Task.detached(priority: .userInitiated) {
+            BootstrapDataService.allExportSummaries()
+        }.value
         do {
-            try bootstrapDataIfNeeded()
+            try bootstrapDataIfNeeded(exports: exports)
             try ensureDraftSession(now: now)
             let currentSessions = try modelContext.fetch(FetchDescriptor<Session>())
             guard FixedCycleWorkoutService.shouldCreateDraft(
@@ -1772,10 +1779,10 @@ struct WorkoutView: View {
         }
     }
 
-    private func bootstrapDataIfNeeded() throws {
+    private func bootstrapDataIfNeeded(exports: [SessionExportService.ExportPayload]) throws {
         let currentExercises = try BootstrapDataService.ensureExerciseCatalog(modelContext: modelContext)
         let currentSessions = try modelContext.fetch(FetchDescriptor<Session>())
-        let latestExport = BootstrapDataService.latestExportSummary()
+        let latestExport = exports.first
         let recentCycleName = BootstrapDataService.recentCycleName(
             sessions: currentSessions,
             latestExport: latestExport
@@ -1888,7 +1895,7 @@ struct WorkoutView: View {
             if modelContext.hasChanges {
                 try modelContext.save()
             }
-            try hydrateMissingCompletedSessionsFromExports(cycle: cycle)
+            try hydrateMissingCompletedSessionsFromExports(exports, cycle: cycle)
         }
 
         if modelContext.hasChanges {
@@ -1946,9 +1953,12 @@ struct WorkoutView: View {
         try cycle.validate(template: template)
     }
 
-    private func hydrateMissingCompletedSessionsFromExports(cycle: ActiveCycleInstance) throws {
+    private func hydrateMissingCompletedSessionsFromExports(
+        _ exports: [SessionExportService.ExportPayload],
+        cycle: ActiveCycleInstance
+    ) throws {
         try BootstrapDataService.reconcileWorkoutExports(
-            BootstrapDataService.allExportSummaries(),
+            exports,
             cycle: cycle,
             modelContext: modelContext
         )
