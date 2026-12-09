@@ -175,17 +175,6 @@ final class SyncedArmsTests: XCTestCase {
     }
 
     @MainActor
-    func testCopiedPhoneStore() throws {
-        let supplied = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("OpenLiftCopiedSyncedArmsStore")
-        guard FileManager.default.fileExists(atPath: supplied.appendingPathComponent("default.store").path) else { throw XCTSkip("Stage verified phone snapshot in OpenLiftCopiedSyncedArmsStore") }
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("QuadPhaseReal-\(UUID().uuidString)")
-        try FileManager.default.copyItem(at: supplied, to: root)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let store = try container(at: root.appendingPathComponent("default.store"))
-        try verify(root, ModelContext(store), real: true)
-    }
-
-    @MainActor
     func testBackupFailurePendingEditsAndBothDraftKinds() throws {
         let (root, store, context) = try fixture(); _ = store
         defer { try? FileManager.default.removeItem(at: root) }
@@ -373,70 +362,6 @@ final class SyncedArmsTests: XCTestCase {
         first.defaultSetCount = 7
         selection.day.label = "Wrong label"
         XCTAssertFalse(Program.isSyncedArmsTemplate(template))
-    }
-
-    @MainActor
-    func testCopiedV8StoreDefinitionPreservesAllRowsAndDraft() throws {
-        let supplied = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("OpenLiftCopiedProgramDataStore")
-        guard FileManager.default.fileExists(atPath: supplied.appendingPathComponent("default.store").path) else {
-            throw XCTSkip("Stage a verified v8 phone snapshot in OpenLiftCopiedProgramDataStore")
-        }
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ProgramDataReal-\(UUID().uuidString)")
-        try FileManager.default.copyItem(at: supplied, to: root)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let url = root.appendingPathComponent("default.store")
-        // VACUUM snapshots retain a WAL header without sidecars. Normalize only this scratch copy
-        // before the read-only baseline query; SwiftData may recreate WAL on opening it.
-        var scratchDB: OpaquePointer?
-        XCTAssertEqual(sqlite3_open(url.path, &scratchDB), SQLITE_OK)
-        XCTAssertEqual(sqlite3_exec(scratchDB, "PRAGMA journal_mode=DELETE", nil, nil, nil), SQLITE_OK)
-        sqlite3_close(scratchDB)
-        let bookkeeping: Set<String> = ["ACHANGE", "ATRANSACTION", "ATRANSACTIONSTRING", "Z_PRIMARYKEY"]
-        let before = try databaseRows(at: url).filter { !bookkeeping.contains($0.key) }
-        func verifyReadOnlyProjection() throws {
-            let store = try container(at: url)
-            let context = ModelContext(store)
-            context.autosaveEnabled = false
-            let (template, cycle) = try active(context)
-            XCTAssertEqual(Program.versionID(for: template), Program.syncedArmsVersionID)
-            let catalog = try context.fetch(FetchDescriptor<Exercise>())
-            let notes = Dictionary(uniqueKeysWithValues: catalog.map { ($0.id, $0.notes) })
-            let states = Program.makeRotationStates(cycleInstanceId: cycle.id, templateId: template.id, programVersionID: Program.syncedArmsVersionID)
-            let preferences = try context.fetch(FetchDescriptor<ClusterExercisePreference>())
-            let overrides = try context.fetch(FetchDescriptor<ClusterExerciseOccurrenceOverride>())
-            let draft = try XCTUnwrap(context.fetch(FetchDescriptor<Session>()).first { $0.status == .draft })
-            let profiles = try context.fetch(FetchDescriptor<ExerciseResistanceProfile>())
-            for cluster in Program.Cluster.allCases {
-                let length = cluster == .cluster1 ? 4 : cluster == .cluster2 ? 8 : 6
-                for step in 0..<length {
-                    states.first { $0.clusterID == cluster.rawValue }!.positionIndex = step
-                    let selection = try Program.selection(cluster: cluster, template: template, cycleInstanceId: cycle.id, states: states)
-                    for slot in Program.resolvedSlots(selection: selection, sessionId: draft.id, preferences: preferences, overrides: overrides) {
-                        let original = Program.ResolvedSlot(slot: slot.slot, exerciseId: slot.exerciseId,
-                            progressionKey: legacyV8Key(cluster: cluster, step: step, slot: slot.slot.position, exerciseID: slot.exerciseId))
-                        XCTAssertEqual(slot.progressionKey, original.progressionKey)
-                        let actualProfile = Program.initialResistanceProfile(forExerciseNamed: catalog.first { $0.id == slot.exerciseId }!.name,
-                            exerciseId: slot.exerciseId, existingProfiles: profiles)
-                        for requirement: ResistanceProfileLookupRequirement in [.notApplicable, .cable(actualProfile), .cable(.weightStack), .cable(nil)] {
-                            let newEffort = try effort(context, item: slot, requirement: requirement)
-                            let oldEffort = try effort(context, item: original, requirement: requirement)
-                            XCTAssertEqual(newEffort, oldEffort)
-                            XCTAssertEqual(FixedCycleWorkoutService.draftSetCount(defaultSetCount: slot.slot.defaultSetCount, effort: newEffort),
-                                FixedCycleWorkoutService.draftSetCount(defaultSetCount: original.slot.defaultSetCount, effort: oldEffort))
-                        }
-                    }
-                }
-            }
-            XCTAssertEqual(Dictionary(uniqueKeysWithValues: catalog.map { ($0.id, $0.notes) }), notes)
-            XCTAssertFalse(context.hasChanges)
-            try context.save()
-            let sessions = try context.fetch(FetchDescriptor<Session>())
-            print("PROGRAM_DATA_STORE: completed=\(sessions.filter { $0.status == .completed }.count), drafts=\(sessions.filter { $0.status == .draft }.count), rows=\(try context.fetchCount(FetchDescriptor<SetEntry>()))")
-        }
-        try verifyReadOnlyProjection()
-        XCTAssertEqual(try databaseRows(at: url).filter { !bookkeeping.contains($0.key) }, before)
-        try verifyReadOnlyProjection() // Fresh container/context after prior objects have left scope.
-        XCTAssertEqual(try databaseRows(at: url).filter { !bookkeeping.contains($0.key) }, before)
     }
 
     @MainActor

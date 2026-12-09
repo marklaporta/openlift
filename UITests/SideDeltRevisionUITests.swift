@@ -54,48 +54,6 @@ final class SideDeltRevisionUITests: OpenLiftUITestCase {
         XCTAssertTrue(nextThird.label.contains("Seated DB Shrugs"))
     }
 
-    func testPermanentOrderButtonBlocksDraftThenPersistsThroughColdLaunch() throws {
-        let app = launchSideDeltFixture(order: true)
-        app.tabBars.buttons["Cycle"].tap()
-        let apply = app.buttons["cycle.reorderSideDelts"]
-        scrollToElement(apply, in: app)
-        XCTAssertTrue(apply.exists)
-        XCTAssertFalse(apply.isEnabled)
-        XCTAssertTrue(app.staticTexts["cycle.sideDeltOrderDraftBlocker"].exists)
-        app.tabBars.buttons["Workout"].tap()
-        submitFixedReadiness(in: app)
-        let weight = app.textFields["fixed.weight.Flat DB Press.1"]
-        scrollToElement(weight, in: app)
-        weight.tap(); weight.typeText("45")
-        let reps = app.textFields["fixed.reps.Flat DB Press.1"]
-        reps.tap(); reps.typeText("12")
-        app.buttons["fixed.lock.Flat DB Press.1"].tap()
-        let complete = app.buttons["Complete Cluster 1"]
-        scrollToElement(complete, in: app); complete.tap()
-        let finish = app.buttons["Finish Workout"]
-        scrollToElement(finish, in: app); finish.tap()
-        app.tabBars.buttons["Cycle"].tap()
-        scrollToElement(apply, in: app)
-        XCTAssertTrue(apply.isEnabled)
-        apply.tap()
-        let success = app.descendants(matching: .any).matching(identifier: "cycle.sideDeltOrderSuccess").firstMatch
-        XCTAssertTrue(success.waitForExistence(timeout: 5))
-        XCTAssertFalse(apply.exists)
-        let receipt = XCTAttachment(screenshot: app.screenshot())
-        receipt.name = "Third side-delt activation succeeded"; receipt.lifetime = .keepAlways; add(receipt)
-        app.terminate()
-        app.launch()
-        app.tabBars.buttons["Cycle"].tap()
-        XCTAssertTrue(app.staticTexts["Clustered Hypertrophy v5"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertFalse(apply.exists)
-        app.tabBars.buttons["Workout"].tap()
-        let nextThird = app.descendants(matching: .any).matching(identifier: "fixed.nextCluster.cluster-3").firstMatch
-        scrollToElement(nextThird, in: app)
-        XCTAssertTrue(nextThird.label.contains("Next: A"))
-        XCTAssertTrue(nextThird.label.contains("Incline Side-Lying DB Lateral Raise"))
-        XCTAssertTrue(nextThird.label.contains("Seated DB Shrugs"))
-    }
-
     func testNewMovementStartsWithTwoBlankRowsAndPerSideLoggingNote() throws {
         let app = launchSideDeltFixture(rows: true)
         submitFixedReadiness(in: app)

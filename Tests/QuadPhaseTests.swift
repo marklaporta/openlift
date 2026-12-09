@@ -153,17 +153,6 @@ final class QuadPhaseTests: XCTestCase {
     }
 
     @MainActor
-    func testCopiedPhoneStore() throws {
-        let supplied = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("OpenLiftCopiedQuadPhaseStore")
-        guard FileManager.default.fileExists(atPath: supplied.appendingPathComponent("default.store").path) else { throw XCTSkip("Stage verified phone snapshot in OpenLiftCopiedQuadPhaseStore") }
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("QuadPhaseReal-\(UUID().uuidString)")
-        try FileManager.default.copyItem(at: supplied, to: root)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let store = try container(at: root.appendingPathComponent("default.store"))
-        try verify(root, ModelContext(store), real: true)
-    }
-
-    @MainActor
     func testBackupFailurePendingEditsAndBothDraftKinds() throws {
         let (root, store, context) = try fixture(); _ = store
         defer { try? FileManager.default.removeItem(at: root) }

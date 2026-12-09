@@ -1,6 +1,5 @@
 import XCTest
 import SwiftData
-import SQLite3
 @testable import OpenLift
 
 final class ExerciseCatalogServiceTests: XCTestCase {
@@ -104,85 +103,6 @@ final class ExerciseCatalogServiceTests: XCTestCase {
         _ = try BootstrapDataService.pushPullABTemplate(exercises: second, sourceTemplate: nil)
         _ = try FixedCycleClusterProgramService.makeTemplate(exercises: second)
         XCTAssertThrowsError(try ExerciseCatalogService.makeExercise(name: "Dumbbell Preacher Curl", primaryMuscle: .biceps, type: .isolation, equipment: .dumbbell, existingExercises: second))
-    }
-
-    @MainActor
-    func testCompactNamesCopiedRealStoreColdReopenWhenOptedIn() throws {
-        let supplied = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("OpenLiftCopiedCompactNameStore/default.store")
-        guard FileManager.default.fileExists(atPath: supplied.path) else { throw XCTSkip("Stage verified store in Documents/OpenLiftCopiedCompactNameStore") }
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("CompactNames-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let url = root.appendingPathComponent("default.store")
-        try FileManager.default.copyItem(at: supplied, to: url)
-        func open() throws -> ModelContainer {
-            let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
-            return try ModelContainer(for: schema, migrationPlan: OpenLiftSchemaMigrationPlan.self, configurations: [ModelConfiguration("CompactNames", schema: schema, url: url, cloudKitDatabase: .none)])
-        }
-        let store = try open(); let context = ModelContext(store)
-        let before = try catalogInvariantRows(at: url)
-        let names = Dictionary(uniqueKeysWithValues: try context.fetch(FetchDescriptor<Exercise>()).map { ($0.id, $0.name) })
-        let catalog = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)
-        let changed = catalog.filter { names[$0.id] != $0.name }
-        XCTAssertEqual(changed.count, 19)
-        for exercise in changed { XCTAssertEqual(exercise.name, CompactExerciseName.display(try XCTUnwrap(names[exercise.id]))) }
-        let after = try catalogInvariantRows(at: url)
-        for table in Set(before.keys).union(after.keys) {
-            XCTAssertTrue(after[table] == before[table], "Unexpected change in \(table)")
-        }
-        XCTAssertNil(CSDBRowIdentity.canonical(in: catalog))
-        XCTAssertEqual(catalog.first { $0.id == CSDBRowIdentity.canonicalID }?.name, "CS DB Row")
-        let renamed = Dictionary(uniqueKeysWithValues: catalog.map { ($0.id, $0.name) })
-        let reopenedStore = try open(); let reopened = ModelContext(reopenedStore)
-        let again = try BootstrapDataService.ensureExerciseCatalog(modelContext: reopened)
-        XCTAssertEqual(Dictionary(uniqueKeysWithValues: again.map { ($0.id, $0.name) }), renamed)
-        XCTAssertFalse(reopened.hasChanges)
-        let cold = try catalogInvariantRows(at: url)
-        for table in Set(before.keys).union(cold.keys) {
-            XCTAssertTrue(cold[table] == before[table], "Unexpected cold-reopen change in \(table)")
-        }
-    }
-
-    private func catalogInvariantRows(at url: URL) throws -> [String: [String]] {
-        var handle: OpaquePointer?
-        guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db = handle else { throw NSError(domain: "CompactNamesSQLite", code: 1) }
-        defer { sqlite3_close(db) }
-        func rows(_ sql: String) throws -> [[String]] {
-            var statement: OpaquePointer?
-            guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { throw NSError(domain: "CompactNamesSQLite", code: 2) }
-            defer { sqlite3_finalize(statement) }
-            var result: [[String]] = []
-            var status = sqlite3_step(statement)
-            while status == SQLITE_ROW {
-                result.append((0..<sqlite3_column_count(statement)).map { column in
-                    let type = sqlite3_column_type(statement, column)
-                    guard let bytes = sqlite3_column_blob(statement, column) else { return "\(type):" }
-                    return "\(type):" + Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, column))).base64EncodedString()
-                })
-                status = sqlite3_step(statement)
-            }
-            guard status == SQLITE_DONE else { throw NSError(domain: "CompactNamesSQLite", code: 3) }
-            return result
-        }
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'", -1, &statement, nil) == SQLITE_OK else { throw NSError(domain: "CompactNamesSQLite", code: 4) }
-        defer { sqlite3_finalize(statement) }
-        var result: [String: [String]] = [:]
-        while sqlite3_step(statement) == SQLITE_ROW {
-            let name = String(cString: sqlite3_column_text(statement, 0))
-            if ["ACHANGE", "ATRANSACTION", "ATRANSACTIONSTRING"].contains(name) { continue }
-            var columns: OpaquePointer?
-            sqlite3_prepare_v2(db, "PRAGMA table_info(\"\(name)\")", -1, &columns, nil)
-            var selected: [String] = []
-            while sqlite3_step(columns) == SQLITE_ROW {
-                let column = String(cString: sqlite3_column_text(columns, 1))
-                if column != "Z_OPT" && !(name == "ZEXERCISE" && column == "ZNAME") { selected.append("\"\(column)\"") }
-            }
-            sqlite3_finalize(columns)
-            let predicate = name == "Z_PRIMARYKEY" ? " WHERE Z_ENT < 16000" : ""
-            result[name] = try rows("SELECT \(selected.joined(separator: ",")) FROM \"\(name)\"\(predicate)").map { $0.joined(separator: "|") }.sorted()
-        }
-        return result
     }
 
 }

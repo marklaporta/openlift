@@ -1,26 +1,6 @@
 import XCTest
 
 final class WorkoutInputUITests: OpenLiftUITestCase {
-    func testTypingResponsivenessProbe() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["OPENLIFT_UI_TESTING", "OPENLIFT_PREPARE_CLUSTERED_PROGRAM_ROLLOUT"]
-        app.launchEnvironment["OPENLIFT_INPUT_PROBE"] = "1"
-        app.launch()
-        submitFixedReadiness(in: app)
-        let weight = app.textFields["fixed.weight.Incline DB Press.1"]
-        scrollToElement(weight, in: app)
-        for iteration in 1...3 {
-            weight.tap()
-            let current = weight.value as? String ?? ""
-            if current != "Weight" { weight.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count)) }
-            let sequence = "123.5" + String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5)
-            weight.typeText(String(repeating: sequence, count: 6) + "45.5")
-            app.buttons["Done"].firstMatch.tap()
-            let report = app.staticTexts["input.probe"].label
-            print("INPUT_PROBE iteration=\(iteration) \(report)")
-            XCTAssertEqual(weight.value as? String, "45.5")
-        }
-    }
     func testPreviousWeightAssumedDirectReplacementAndKeyboardCompletion() throws {
         let app = XCUIApplication()
         app.launchArguments = ["OPENLIFT_UI_TESTING"]

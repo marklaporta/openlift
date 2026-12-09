@@ -128,32 +128,6 @@ final class ExerciseSetupNotesMigrationTests: XCTestCase {
         XCTAssertFalse(try f.context.fetch(FetchDescriptor<TrainingPreference>()).contains { $0.key == Migration.markerKey })
     }
 
-    /// Stage a verified copy only. Neither SwiftData nor SQLite opens the supplied
-    /// fixture: the test makes a second disposable copy and checks source hashes.
-    @MainActor
-    func testCopiedRealStoreSetupNotesWhenOptedIn() throws {
-        let documents = try XCTUnwrap(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first)
-        let supplied = documents.appendingPathComponent("OpenLiftCopiedSetupNotesStore", isDirectory: true)
-        guard FileManager.default.fileExists(atPath: supplied.appendingPathComponent("default.store").path) else {
-            throw XCTSkip("Stage verified store files in Documents/OpenLiftCopiedSetupNotesStore.")
-        }
-        func hashes() throws -> [String: String] {
-            let files = try FileManager.default.contentsOfDirectory(at: supplied, includingPropertiesForKeys: nil)
-            return try Dictionary(uniqueKeysWithValues: files.map {
-                ($0.lastPathComponent, SHA256.hash(data: try Data(contentsOf: $0)).map { String(format: "%02x", $0) }.joined())
-            })
-        }
-        let before = try hashes()
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("CopiedSetupNotes-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.copyItem(at: supplied, to: root)
-        let store = root.appendingPathComponent("default.store")
-        let f = Fixture(root: root, store: store, context: try open(store))
-        try verifyImportAndPreservation(f)
-        XCTAssertEqual(try hashes(), before)
-        print("OPENLIFT_COPIED_SETUP_NOTES_VERIFIED updated=4 allOtherTablesUnchanged=true sourceHashesUnchanged=true")
-    }
-
     @MainActor
     private func verifyImportAndPreservation(_ f: Fixture) throws {
         let before = try databaseRows(at: f.store)

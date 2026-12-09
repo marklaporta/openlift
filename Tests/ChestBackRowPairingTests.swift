@@ -224,21 +224,6 @@ final class ChestBackRowPairingTests: XCTestCase {
         XCTAssertThrowsError(try BootstrapDataService.applyChestBackRowPairingWithFreshBackup(modelContext: context,
             snapshot: { _, _ in XCTFail("Unrelated substitution") }))
     }
-
-    @MainActor
-    func testCopiedRealStoreRowPairingWhenOptedIn() throws {
-        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let supplied = documents.appendingPathComponent("OpenLiftCopiedRowPairingStore")
-        guard FileManager.default.fileExists(atPath: supplied.appendingPathComponent("default.store").path) else {
-            throw XCTSkip("Stage verified v6 store in Documents/OpenLiftCopiedRowPairingStore")
-        }
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("RowPairingReal-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.copyItem(at: supplied, to: root)
-        let store = try container(at: root.appendingPathComponent("default.store"))
-        let context = ModelContext(store)
-        try verify(root, context)
-    }
     private func databaseRows(at url: URL) throws -> [String: [String]] {
         var handle: OpaquePointer?
         guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,

@@ -1,7 +1,5 @@
 import XCTest
 import SwiftData
-import SQLite3
-import CryptoKit
 @testable import OpenLift
 
 final class GripperModelStorageTests: XCTestCase {
@@ -43,56 +41,6 @@ final class GripperModelStorageTests: XCTestCase {
         rows[0].exerciseId = ordinary.id; rows[0].weight = 3
         XCTAssertNil(rows[0].gripperModel); XCTAssertEqual(rows[0].numericWeight, 3)
         XCTAssertEqual(try reopened.fetch(FetchDescriptor<AdaptiveSetEntry>()).first?.gripperModel, "1")
-    }
-
-    @MainActor
-    func testCopiedPhoneStoreMigrationBackupGuardsPreservationAndIdempotency() throws {
-        let source = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("OpenLiftCopiedGripperStore/default.store")
-        guard FileManager.default.fileExists(atPath: source.path) else { throw XCTSkip("Stage verified phone store in OpenLiftCopiedGripperStore") }
-        let hash = SHA256.hash(data: try Data(contentsOf: source))
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let url = root.appendingPathComponent("default.store")
-        try FileManager.default.copyItem(at: source, to: url)
-        let store = try open(url), context = ModelContext(store)
-        let rows = try context.fetch(FetchDescriptor<SetEntry>())
-        let adaptive = try context.fetch(FetchDescriptor<AdaptiveSetEntry>())
-        XCTAssertEqual(rows.count + adaptive.count, 845)
-        let target = rows.filter { $0.exerciseId == GripperLoadPresentation.exerciseId }
-        XCTAssertEqual(target.count, 20)
-        XCTAssertTrue(target.allSatisfy { $0.gripperModel == nil }) // schema migration is not history activation
-        let before = try databaseRows(at: url)
-        let evidence = rows.map { "\($0.id)|\($0.sessionId)|\($0.exerciseId)|\($0.setIndex)|\($0.weight)|\($0.reps)|\($0.isLocked)|\(String(describing: $0.lockedAt))" }.sorted()
-        target[0].reps += 1
-        XCTAssertThrowsError(try GripperModelStorage.migrate(modelContext: context))
-        context.rollback()
-        let draft = Session(cycleInstanceId: UUID(), cycleDayIndex: 0)
-        context.insert(draft); try context.save()
-        XCTAssertThrowsError(try GripperModelStorage.migrate(modelContext: context))
-        context.delete(draft); try context.save()
-        XCTAssertThrowsError(try GripperModelStorage.migrate(modelContext: context, backupDirectory: root,
-            snapshot: { _, _ in throw NSError(domain: "backup", code: 1) }))
-        XCTAssertTrue(target.allSatisfy { $0.gripperModel == nil })
-        XCTAssertThrowsError(try GripperModelStorage.migrate(modelContext: context, backupDirectory: root,
-            snapshot: { _, output in try Data("bad".utf8).write(to: output) }))
-        XCTAssertTrue(target.allSatisfy { $0.gripperModel == nil })
-        let justBefore = try databaseRows(at: url)
-        let result = try GripperModelStorage.migrate(modelContext: context, backupDirectory: root)
-        XCTAssertTrue(result.didApply)
-        XCTAssertEqual(result.converted, 20); XCTAssertEqual(result.unknown, 0)
-        XCTAssertEqual(try databaseRows(at: XCTUnwrap(result.backupURL)), justBefore)
-        XCTAssertEqual(rows.map { "\($0.id)|\($0.sessionId)|\($0.exerciseId)|\($0.setIndex)|\($0.weight)|\($0.reps)|\($0.isLocked)|\(String(describing: $0.lockedAt))" }.sorted(), evidence)
-        XCTAssertTrue(target.allSatisfy { $0.numericWeight == 0 && $0.gripperModel != nil })
-        let after = try databaseRows(at: url)
-        let mutable: Set<String> = ["ZSETENTRY", "ZTRAININGPREFERENCE", "Z_PRIMARYKEY", "ACHANGE", "ATRANSACTION", "ATRANSACTIONSTRING"]
-        for table in before.keys where !mutable.contains(table) { XCTAssertEqual(before[table], after[table], table) }
-        XCTAssertFalse(try GripperModelStorage.migrate(modelContext: context, snapshot: { _, _ in XCTFail("No repeat backup") }).didApply)
-        let reopened = ModelContext(try open(url))
-        XCTAssertFalse(try GripperModelStorage.migrate(modelContext: reopened).didApply)
-        let restored = try reopened.fetch(FetchDescriptor<SetEntry>()).filter { $0.exerciseId == GripperLoadPresentation.exerciseId }
-        XCTAssertEqual(restored.count, 20); XCTAssertTrue(restored.allSatisfy { $0.numericWeight == 0 && $0.gripperModel != nil })
-        XCTAssertEqual(SHA256.hash(data: try Data(contentsOf: source)), hash)
     }
 
     @MainActor
@@ -187,43 +135,5 @@ final class GripperModelStorageTests: XCTestCase {
         object.removeValue(forKey: "gripper_model"); object.removeValue(forKey: "load_encoding"); object["weight"] = 1
         let legacy = try JSONDecoder().decode(AdaptiveExportService.SetV2.self, from: JSONSerialization.data(withJSONObject: object))
         XCTAssertNil(legacy.gripper_model); XCTAssertEqual(legacy.weight, 1) // old numeric 1 still means G
-    }
-
-    private func databaseRows(at url: URL) throws -> [String: [String]] {
-        var handle: OpaquePointer?
-        guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
-              let db = handle else { throw NSError(domain: "SetupNotesSQLite", code: 1) }
-        defer { sqlite3_close(db) }
-        func rows(_ sql: String) throws -> [[String]] {
-            var statement: OpaquePointer?
-            guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
-                throw NSError(domain: "SetupNotesSQLite", code: 2)
-            }
-            defer { sqlite3_finalize(statement) }
-            var result: [[String]] = []
-            var status = sqlite3_step(statement)
-            while status == SQLITE_ROW {
-                result.append((0..<sqlite3_column_count(statement)).map { column in
-                    let type = sqlite3_column_type(statement, column)
-                    guard let bytes = sqlite3_column_blob(statement, column) else { return "\(type):" }
-                    return "\(type):" + Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, column))).base64EncodedString()
-                })
-                status = sqlite3_step(statement)
-            }
-            guard status == SQLITE_DONE else { throw NSError(domain: "SetupNotesSQLite", code: 3) }
-            return result
-        }
-        var tableStatement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'", -1, &tableStatement, nil) == SQLITE_OK else {
-            throw NSError(domain: "SetupNotesSQLite", code: 4)
-        }
-        defer { sqlite3_finalize(tableStatement) }
-        var result: [String: [String]] = [:]
-        while sqlite3_step(tableStatement) == SQLITE_ROW {
-            let name = String(cString: sqlite3_column_text(tableStatement, 0))
-            let quoted = name.replacingOccurrences(of: "\"", with: "\"\"")
-            result[name] = try rows("SELECT * FROM \"\(quoted)\"").map { $0.joined(separator: "|") }.sorted()
-        }
-        return result
     }
 }

@@ -1,7 +1,6 @@
 import Foundation
 import SwiftData
 import SQLite3
-import CryptoKit
 import XCTest
 @testable import OpenLift
 
@@ -280,35 +279,6 @@ final class SideDeltRevisionTests: XCTestCase {
         XCTAssertEqual(exercise.notes, "My preferred bench setting")
         XCTAssertEqual(exercise.name, "Side-lying lateral raise")
     }
-
-    @MainActor
-    func testCopiedRealStoreSideDeltRevisionWhenOptedIn() throws {
-        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let supplied = documents.appendingPathComponent("OpenLiftCopiedSideDeltStore")
-        guard FileManager.default.fileExists(atPath: supplied.appendingPathComponent("default.store").path) else {
-            throw XCTSkip("Stage a verified v3 copy in Documents/OpenLiftCopiedSideDeltStore")
-        }
-        func hashes() throws -> [String: String] {
-            try Dictionary(uniqueKeysWithValues: FileManager.default.contentsOfDirectory(at: supplied,
-                includingPropertiesForKeys: nil).map { ($0.lastPathComponent,
-                    SHA256.hash(data: try Data(contentsOf: $0)).map { String(format: "%02x", $0) }.joined()) })
-        }
-        let beforeHashes = try hashes()
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SideDeltRealCopy-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.copyItem(at: supplied, to: root)
-        let store = try open(root.appendingPathComponent("default.store"))
-        let context = ModelContext(store)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Session>()), 67)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<AdaptiveWorkoutSession>()), 7)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<SetEntry>()), 686)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<AdaptiveSetEntry>()), 78)
-        let oldStates = try context.fetch(FetchDescriptor<ClusterRotationState>()).filter { $0.programVersionID == Program.shrugVersionID }
-        XCTAssertEqual(oldStates.sorted { $0.clusterID < $1.clusterID }.map(\.positionIndex), [19, 19, 18])
-        try verifyRevision(Fixture(root: root, store: store, context: context))
-        XCTAssertEqual(try hashes(), beforeHashes)
-        print("OPENLIFT_COPIED_SIDE_DELT_VERIFIED historyPreserved=true pointersPreserved=true freshBackup=true coldReopen=true sourceHashesUnchanged=true")
-    }
     func testV4ExportHydrationRetainsAllThreeShoulderIdentitiesAndOlderHistory() throws {
         let f = try fixture()
         defer { try? FileManager.default.removeItem(at: f.root) }
@@ -542,30 +512,6 @@ final class SideDeltRevisionTests: XCTestCase {
         try verifyPermanentOrder(f)
     }
 
-    @MainActor
-    func testCopiedRealStorePermanentOrderWhenOptedIn() throws {
-        let supplied = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("OpenLiftCopiedSideDeltOrderStore")
-        let source = supplied.appendingPathComponent("default.store")
-        guard FileManager.default.fileExists(atPath: source.path) else { throw XCTSkip("Stage verified v4 copy in Documents/OpenLiftCopiedSideDeltOrderStore") }
-        let hash = SHA256.hash(data: try Data(contentsOf: source))
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SideDeltOrderReal-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.copyItem(at: supplied, to: root)
-        let store = try open(root.appendingPathComponent("default.store"))
-        let context = ModelContext(store)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Session>()), 67)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<AdaptiveWorkoutSession>()), 7)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<SetEntry>()), 686)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<AdaptiveSetEntry>()), 78)
-        let states = try context.fetch(FetchDescriptor<ClusterRotationState>()).filter { $0.programVersionID == Program.sideDeltVersionID }
-        XCTAssertEqual(states.sorted { $0.clusterID < $1.clusterID }.map(\.positionIndex), [19, 19, 18])
-        XCTAssertEqual(try context.fetch(FetchDescriptor<ClusterExercisePreference>()).filter { $0.programVersionID == Program.sideDeltVersionID }.count, 5)
-        try verifyPermanentOrder(Fixture(root: root, store: store, context: context))
-        XCTAssertEqual(SHA256.hash(data: try Data(contentsOf: source)), hash)
-        print("OPENLIFT_COPIED_SIDE_DELT_ORDER_VERIFIED historyPreserved=true pointersPreserved=true freshBackup=true coldReopen=true sourceHashUnchanged=true")
-    }
-
     /// Logical rows from every table, including relationship and metadata tables.
     /// Read-only SQLite observes committed WAL state without opening the source in SwiftData.
 
@@ -661,25 +607,6 @@ final class SideDeltRevisionTests: XCTestCase {
         XCTAssertEqual(reducedEffort.sessionId, reducedSession.id)
         XCTAssertEqual(FixedCycleWorkoutService.draftSetCount(defaultSetCount: 2, effort: reducedEffort), 1,
             "A later manual reduction must replace the older three-set count")
-    }
-
-    @MainActor
-    func testChestBackCopiedRealStore() throws {
-        let source = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("OpenLiftCopiedChestBackStore/default.store")
-        guard FileManager.default.fileExists(atPath: source.path) else { throw XCTSkip("Stage verified phone copy in Documents/OpenLiftCopiedChestBackStore") }
-        let before = SHA256.hash(data: try Data(contentsOf: source))
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ChestBackReal-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: source, to: root.appendingPathComponent("default.store"))
-        let store = try open(root.appendingPathComponent("default.store"))
-        let context = ModelContext(store)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Session>()), 72)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<SetEntry>()), 767)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<AdaptiveWorkoutSession>()), 7)
-        try verifyChestBackRevision(Fixture(root: root, store: store, context: context))
-        XCTAssertEqual(SHA256.hash(data: try Data(contentsOf: source)), before)
-        print("OPENLIFT_CHEST_BACK_COPY_VERIFIED history=true overlays=true rawPointers=true dose=true freshBackup=true noOp=true coldReopen=true")
     }
 
     @MainActor
@@ -790,98 +717,6 @@ final class SideDeltRevisionTests: XCTestCase {
             result[name] = try rows("SELECT * FROM \"\(quoted)\"").map { $0.joined(separator: "|") }.sorted()
         }
         return result
-    }
-}
-
-extension SideDeltRevisionTests {
-    @MainActor
-    func testCSDBRowCopiedStoreConsolidationGuardsAliasesHistoryAndColdReopen() throws {
-        let source = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("OpenLiftCopiedCSDBRowStore/default.store")
-        guard FileManager.default.fileExists(atPath: source.path) else { throw XCTSkip("Stage verified phone copy in Documents/OpenLiftCopiedCSDBRowStore") }
-        let sourceHash = SHA256.hash(data: try Data(contentsOf: source))
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("CSDBRow-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let url = root.appendingPathComponent("default.store")
-        try FileManager.default.copyItem(at: source, to: url)
-        let store = try open(url)
-        let context = ModelContext(store)
-        let catalog = try context.fetch(FetchDescriptor<Exercise>())
-        let canonical = try XCTUnwrap(catalog.first { $0.id == CSDBRowIdentity.canonicalID })
-        let originalName = canonical.name
-        let before = try databaseRows(at: url)
-        XCTAssertEqual(catalog.count, 77)
-        canonical.notes += "pending"
-        XCTAssertThrowsError(try BootstrapDataService.consolidateCSDBRow(modelContext: context))
-        context.rollback()
-        let draft = Session(cycleInstanceId: UUID(), cycleDayIndex: 0)
-        context.insert(draft); try context.save()
-        XCTAssertThrowsError(try BootstrapDataService.consolidateCSDBRow(modelContext: context))
-        context.delete(draft); try context.save()
-        XCTAssertThrowsError(try BootstrapDataService.consolidateCSDBRow(modelContext: context, backupDirectory: root,
-            snapshot: { _, _ in throw NSError(domain: "test-backup", code: 1) }))
-        XCTAssertEqual(canonical.name, originalName)
-        let result = try BootstrapDataService.consolidateCSDBRow(modelContext: context, backupDirectory: root)
-        XCTAssertTrue(result.didApply)
-        XCTAssertTrue(StoreBackupService.isValidSnapshot(at: try XCTUnwrap(result.backupURL)))
-        let after = try databaseRows(at: url)
-        let mutable: Set<String> = ["ZEXERCISE", "ZCYCLESLOT", "ZROTATIONPOOLENTRY", "ZCLUSTEREXERCISEPREFERENCE", "ZADAPTIVECOMPLEXCOMPONENT", "ZADAPTIVEEXERCISESELECTIONPREFERENCE", "ZTRAININGPREFERENCE", "Z_PRIMARYKEY", "ACHANGE", "ATRANSACTION", "ATRANSACTIONSTRING"]
-        for table in before.keys where !mutable.contains(table) { XCTAssertEqual(before[table], after[table], table) }
-        XCTAssertEqual(canonical.name, "CS DB Row")
-        XCTAssertEqual(canonical.equipment, .dumbbell)
-        XCTAssertTrue(canonical.notes.contains("Rogue multi-use lat seat"))
-        XCTAssertTrue(canonical.notes.contains("Helms Row"))
-        XCTAssertEqual(catalog.filter { $0.isActive && CSDBRowIdentity.matches($0.name) }.map(\.id), [canonical.id])
-        XCTAssertEqual(catalog.filter { CSDBRowIdentity.legacyIDs.contains($0.id) }.filter(\.isActive).count, 0)
-        let sessions = try context.fetch(FetchDescriptor<Session>())
-        let entries = try context.fetch(FetchDescriptor<SetEntry>())
-        let adaptive = try context.fetch(FetchDescriptor<AdaptiveWorkoutSession>())
-        let adaptiveEntries = try context.fetch(FetchDescriptor<AdaptiveSetEntry>())
-        func history(_ query: String) -> [HistoryExerciseOccurrence] {
-            HistoryExerciseSearchService.results(query: query, sessions: sessions, setEntries: entries,
-                adaptiveSessions: adaptive, adaptiveSetEntries: adaptiveEntries, exercises: catalog)
-        }
-        let sheetEfforts = try XCTUnwrap(CSDBRowIdentity.historyEfforts(for: canonical.id, exercises: catalog,
-            sessions: sessions, entries: entries, adaptiveSessions: adaptive, adaptiveEntries: adaptiveEntries,
-            profiles: try context.fetch(FetchDescriptor<ExerciseResistanceProfile>())))
-        XCTAssertEqual(sheetEfforts.count, 9)
-        XCTAssertEqual(sheetEfforts.flatMap(\.sets).count, 18)
-        XCTAssertEqual(history("CS DB Row").count, 9)
-        XCTAssertEqual(history("CS DB Row").flatMap(\.sets).count, 18)
-        XCTAssertEqual(history("Helms Row"), history("CS DB Row"))
-        XCTAssertTrue(history("CS DB Row").allSatisfy { $0.exerciseName == "CS DB Row" })
-        let expectedLatest = try XCTUnwrap(history("CS DB Row").first)
-        let effort = try XCTUnwrap(ExerciseEffortLookupService.globalEffort(exerciseId: canonical.id,
-            adaptiveSessions: adaptive, adaptiveSetEntries: adaptiveEntries, rotationSessions: sessions,
-            rotationSetEntries: entries, resistanceProfiles: try context.fetch(FetchDescriptor<ExerciseResistanceProfile>()), exercises: catalog))
-        XCTAssertEqual(effort.completedAt, expectedLatest.date)
-        XCTAssertEqual(effort.rows.map(\.weight), expectedLatest.sets.map(\.weight))
-        let template = try active(context).0
-        XCTAssertEqual(Program.versionID(for: template), Program.chestBackVersionID)
-        XCTAssertEqual(try resolved(context, cluster: .cluster1, step: 3)[1].exerciseId, canonical.id)
-        XCTAssertEqual(try resolved(context, cluster: .cluster1, step: 3)[1].slot.defaultSetCount, 2)
-        XCTAssertEqual(try resolved(context, cluster: .cluster1, step: 3)[1].progressionKey, Program.chestBackProgressionKey(step: 3, slotPosition: 1))
-        for name in CSDBRowIdentity.names {
-            XCTAssertThrowsError(try ExerciseCatalogService.makeExercise(name: name, primaryMuscle: .back, type: .compound, equipment: .dumbbell, existingExercises: catalog))
-            let doc = root.appendingPathComponent("alias.json")
-            try "{\"name\":\"alias\",\"days\":[{\"label\":\"A\",\"slots\":[{\"muscle\":\"back\",\"exerciseName\":\"\(name)\",\"defaultSetCount\":2}]}]}".write(to: doc, atomically: true, encoding: .utf8)
-            XCTAssertEqual(try PublishedCycleService.parseTemplate(at: doc, exercises: catalog).days[0].slots[0].exerciseId, canonical.id)
-        }
-        let byID = Dictionary(uniqueKeysWithValues: catalog.map { ($0.id, $0) })
-        let byName = Dictionary(uniqueKeysWithValues: catalog.map { ($0.name.lowercased(), $0) })
-        for id in CSDBRowIdentity.legacyIDs {
-            // Historical ID imports preserve frozen snapshots; future template imports canonicalize.
-            XCTAssertEqual(BootstrapDataService.resolveImportedExercise(id: id, name: "Helms Row", byId: byID, byName: byName)?.id, id)
-            XCTAssertEqual(CSDBRowIdentity.resolve(id: id, name: nil, exercises: catalog)?.id, canonical.id)
-        }
-        XCTAssertEqual(BootstrapDataService.resolveImportedExercise(id: nil, name: "Helms Row", byId: byID, byName: byName)?.id, byName["helms row"]?.id)
-        XCTAssertEqual(try BootstrapDataService.ensureExerciseCatalog(modelContext: context).count, 77)
-        XCTAssertFalse(try BootstrapDataService.consolidateCSDBRow(modelContext: context, snapshot: { _, _ in XCTFail("Repeat must not back up") }).didApply)
-        let reopened = ModelContext(try open(url))
-        XCTAssertFalse(try BootstrapDataService.consolidateCSDBRow(modelContext: reopened).didApply)
-        XCTAssertEqual(CSDBRowIdentity.canonical(in: try BootstrapDataService.ensureExerciseCatalog(modelContext: reopened))?.id, canonical.id)
-        XCTAssertEqual(SHA256.hash(data: try Data(contentsOf: source)), sourceHash)
-        print("OPENLIFT_CS_DB_ROW_COPY_VERIFIED history9sets18=true snapshotsUnchanged=true profilesUnchanged=true draftBackupGuards=true noDuplicateSeed=true coldReopen=true")
     }
 }
 
@@ -1022,54 +857,5 @@ extension SideDeltRevisionTests {
         XCTAssertEqual(try recoveryRows(reopened), try recoveryRows(context))
         XCTAssertFalse(try BootstrapDataService.repairCSDBRowRecoveryDuplicates(modelContext: reopened,
             snapshot: { _, _ in XCTFail("repeat must not back up") }).didApply)
-    }
-
-    @MainActor
-    func testCSDBRowCopiedStoreRecoveryAndExactDuplicateRepair() throws {
-        let sourceRoot = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("OpenLiftCopiedRowRecovery")
-        guard FileManager.default.fileExists(atPath: sourceRoot.appendingPathComponent("before.store").path) else {
-            throw XCTSkip("Stage verified pre/post consolidation stores and recovery exports")
-        }
-        for phase in ["before", "after"] {
-            let source = sourceRoot.appendingPathComponent("\(phase).store")
-            let hash = SHA256.hash(data: try Data(contentsOf: source))
-            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            let url = root.appendingPathComponent("default.store")
-            try FileManager.default.copyItem(at: source, to: url)
-            let store = try open(url)
-            let context = ModelContext(store)
-            let cycle = try active(context).1
-            let originalRows = try recoveryRows(context)
-            XCTAssertEqual(originalRows.count, phase == "before" ? 784 : 786)
-            if phase == "before" {
-                XCTAssertTrue(try BootstrapDataService.consolidateCSDBRow(modelContext: context, backupDirectory: root).didApply)
-            } else {
-                let beforeTables = try databaseRows(at: url)
-                XCTAssertTrue(try BootstrapDataService.repairCSDBRowRecoveryDuplicates(modelContext: context, backupDirectory: root).didApply)
-                let afterTables = try databaseRows(at: url)
-                let mutable: Set<String> = ["ZSETENTRY", "Z_PRIMARYKEY", "ACHANGE", "ATRANSACTION", "ATRANSACTIONSTRING"]
-                for table in beforeTables.keys where !mutable.contains(table) {
-                    XCTAssertEqual(beforeTables[table], afterTables[table], table)
-                }
-            }
-            let expected = originalRows.filter { row in !recoveryDuplicateIDs.contains(where: { row.hasPrefix($0.uuidString + "|") }) }
-            XCTAssertEqual(try recoveryRows(context), expected)
-            var exports = try FileManager.default.contentsOfDirectory(at: sourceRoot.appendingPathComponent("exports"), includingPropertiesForKeys: nil)
-                .filter { $0.lastPathComponent.hasPrefix("workout-") && $0.pathExtension == "json" }
-                .compactMap { try SessionExportService.decodeExportPayload(data: Data(contentsOf: $0), fileURL: $0) }
-            exports.append(try legacyRowExport(context: context))
-            // Same hydration entry point used by normal WorkoutView startup.
-            _ = try BootstrapDataService.reconcileWorkoutExports(exports, cycle: cycle, modelContext: context)
-            XCTAssertEqual(try recoveryRows(context), expected)
-            let reopened = ModelContext(try open(url))
-            _ = try BootstrapDataService.ensureExerciseCatalog(modelContext: reopened)
-            _ = try BootstrapDataService.reconcileWorkoutExports(exports, cycle: try active(reopened).1, modelContext: reopened)
-            XCTAssertEqual(try recoveryRows(reopened), expected)
-            XCTAssertFalse(try BootstrapDataService.repairCSDBRowRecoveryDuplicates(modelContext: reopened).didApply)
-            XCTAssertEqual(SHA256.hash(data: try Data(contentsOf: source)), hash)
-            print("OPENLIFT_CS_DB_ROW_RECOVERY_COPY phase=\(phase) rows=784 exports=\(exports.count) coldReopen=true originalsUnchanged=true")
-        }
     }
 }

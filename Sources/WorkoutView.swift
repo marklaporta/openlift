@@ -1063,7 +1063,6 @@ struct WorkoutView: View {
                 rotationWorkoutContent
             }
         }
-        .modifier(InputResponsivenessProbe())
         .sheet(item: $swapContext) { context in
             let currentExercise = exercises.first(where: { $0.id == context.currentExerciseId })
             ExerciseSwapSheet(
