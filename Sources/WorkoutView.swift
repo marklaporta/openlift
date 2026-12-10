@@ -4080,6 +4080,8 @@ private struct ExerciseSection: View {
             }
         }
         .animation(reduceMotion ? nil : Theme.snappy, value: gain)
+        // Tight vertical insets keep a whole exercise on screen at once.
+        .listRowInsets(EdgeInsets(top: 3, leading: 16, bottom: 3, trailing: 12))
         .listRowSeparator(.hidden)
         .listRowBackground(
             ZStack {
@@ -4109,6 +4111,7 @@ private struct ExerciseSection: View {
         }
         .font(.subheadline)
         .disabled(!isExecutionEnabled)
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 2, trailing: 12))
         .sensoryFeedback(.selection, trigger: entries.count)
     }
 
