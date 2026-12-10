@@ -2055,17 +2055,13 @@ private struct AdaptiveExerciseSection: View {
                         Text(usesAssistanceLoad ? "A" : "W")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                        TextField(
+                        RawNumberField.weight(
                             usesAssistanceLoad ? "Assist" : "Weight",
-                            value: Binding<Double?>(
-                                get: { WorkoutEntryEditing.displayWeight(entry.weight) },
-                                set: { newWeight in
-                                    guard !entry.isLocked else { return }
-                                    applyWeightEdit(entry: entry, newWeight: newWeight)
-                                }
-                            ),
-                            format: WeightFormatting.style
-                        )
+                            value: WorkoutEntryEditing.displayWeight(entry.weight)
+                        ) { newWeight in
+                            guard !entry.isLocked else { return }
+                            applyWeightEdit(entry: entry, newWeight: newWeight)
+                        }
                         .textFieldStyle(.roundedBorder)
                         .keyboardType(.decimalPad)
                         .frame(width: 82)
@@ -2078,17 +2074,13 @@ private struct AdaptiveExerciseSection: View {
                     Text("R")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    TextField(
+                    RawNumberField.reps(
                         "Reps",
-                        value: Binding<Int?>(
-                            get: { WorkoutEntryEditing.displayReps(entry.reps) },
-                            set: { newReps in
-                                guard !entry.isLocked else { return }
-                                applyRepsEdit(entry: entry, newReps: newReps)
-                            }
-                        ),
-                        format: .number
-                    )
+                        value: WorkoutEntryEditing.displayReps(entry.reps)
+                    ) { newReps in
+                        guard !entry.isLocked else { return }
+                        applyRepsEdit(entry: entry, newReps: newReps)
+                    }
                     .textFieldStyle(.roundedBorder)
                     .keyboardType(.numberPad)
                     .frame(width: 56)

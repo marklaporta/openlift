@@ -224,3 +224,129 @@ enum WorkoutInputPersistence {
         }
     }
 }
+
+
+/// Parsing for number fields that keep the user's raw text while typing.
+enum RawNumberText {
+    enum Parsed<Value: Equatable>: Equatable {
+        case empty
+        case value(Value)
+        case invalid
+    }
+
+    static func weight(_ raw: String, locale: Locale = .current) -> Parsed<Double> {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let grouping = locale.groupingSeparator, !grouping.isEmpty {
+            text = text.replacingOccurrences(of: grouping, with: "")
+        }
+        if text.isEmpty { return .empty }
+        let decimal = locale.decimalSeparator ?? "."
+        let normalized = text.replacingOccurrences(of: decimal, with: ".")
+        guard normalized.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }),
+              normalized.filter({ $0 == "." }).count <= 1,
+              let number = Double(normalized), number.isFinite, number >= 0 else { return .invalid }
+        return .value(number)
+    }
+
+    static func reps(_ raw: String, locale: Locale = .current) -> Parsed<Int> {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let grouping = locale.groupingSeparator, !grouping.isEmpty {
+            text = text.replacingOccurrences(of: grouping, with: "")
+        }
+        if text.isEmpty { return .empty }
+        guard text.allSatisfy({ $0.isASCII && $0.isNumber }), let number = Int(text) else { return .invalid }
+        return .value(number)
+    }
+}
+
+/// A SwiftUI number field for Log and Adaptive rows that owns its text.
+///
+/// A value-bound, formatted `TextField` is re-rendered from the model after
+/// every keystroke, so "47." was reformatted to "47" and the next digit made
+/// it 475. Here the model only replaces the text when it stops agreeing with
+/// what is typed (a prefill, or an edit cascading from another set).
+struct RawNumberField<Value: Equatable>: View {
+    let title: String
+    /// The stored value as the row displays it; nil shows the placeholder.
+    let value: Value?
+    /// The value that means "empty" in storage, treated the same as nil.
+    let zero: Value
+    let format: (Value) -> String
+    let parse: (String) -> RawNumberText.Parsed<Value>
+    let onEdit: (Value?) -> Void
+
+    @State private var text: String
+
+    init(
+        _ title: String,
+        value: Value?,
+        zero: Value,
+        format: @escaping (Value) -> String,
+        parse: @escaping (String) -> RawNumberText.Parsed<Value>,
+        onEdit: @escaping (Value?) -> Void
+    ) {
+        self.title = title
+        self.value = value
+        self.zero = zero
+        self.format = format
+        self.parse = parse
+        self.onEdit = onEdit
+        _text = State(initialValue: value.map(format) ?? "")
+    }
+
+    private var storedValue: Value { value ?? zero }
+
+    private func agrees(_ raw: String) -> Bool {
+        switch parse(raw) {
+        case .empty: return storedValue == zero
+        case .value(let typed): return typed == storedValue
+        case .invalid: return false
+        }
+    }
+
+    var body: some View {
+        TextField(title, text: $text)
+            .onChange(of: text) { _, newText in
+                switch parse(newText) {
+                case .empty:
+                    if storedValue != zero { onEdit(nil) }
+                case .value(let typed):
+                    if typed != storedValue { onEdit(typed) }
+                case .invalid:
+                    // Keep the text for correction; never store a guess.
+                    break
+                }
+            }
+            .onChange(of: value) { _, newValue in
+                if !agrees(text) { text = newValue.map(format) ?? "" }
+            }
+    }
+}
+
+extension RawNumberField where Value == Double {
+    static func weight(_ title: String, value: Double?, onEdit: @escaping (Double?) -> Void) -> Self {
+        Self(
+            title, value: value, zero: 0,
+            format: { $0.formatted(WeightFormatting.style) },
+            parse: { raw in
+                // Compare and store at the one-decimal precision the row shows.
+                if case .value(let typed) = RawNumberText.weight(raw) {
+                    return .value(WeightFormatting.normalized(typed))
+                }
+                return RawNumberText.weight(raw)
+            },
+            onEdit: onEdit
+        )
+    }
+}
+
+extension RawNumberField where Value == Int {
+    static func reps(_ title: String, value: Int?, onEdit: @escaping (Int?) -> Void) -> Self {
+        Self(
+            title, value: value, zero: 0,
+            format: { String($0) },
+            parse: { RawNumberText.reps($0) },
+            onEdit: onEdit
+        )
+    }
+}

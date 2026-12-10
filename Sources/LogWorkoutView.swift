@@ -186,20 +186,16 @@ struct LogWorkoutView: View {
                                     GripperModelPicker(value: Binding(get: { set.weight }, set: { value in applyWeightEdit(exerciseId: exerciseDraft.id, setId: set.id, newWeight: value) }))
                                         .accessibilityIdentifier("log.model.\(setNumber(for: set.id, in: exerciseDraft.id))")
                                 } else {
-                                    TextField(
+                                    RawNumberField.weight(
                                         "Weight",
-                                        value: Binding<Double?>(
-                                            get: { WorkoutEntryEditing.displayWeight(set.weight) },
-                                            set: { newWeight in
-                                                applyWeightEdit(
-                                                    exerciseId: exerciseDraft.id,
-                                                    setId: set.id,
-                                                    newWeight: newWeight
-                                                )
-                                            }
-                                        ),
-                                        format: WeightFormatting.style
-                                    )
+                                        value: WorkoutEntryEditing.displayWeight(set.weight)
+                                    ) { newWeight in
+                                        applyWeightEdit(
+                                            exerciseId: exerciseDraft.id,
+                                            setId: set.id,
+                                            newWeight: newWeight
+                                        )
+                                    }
                                         .themeNumberField()
                                         .keyboardType(.decimalPad)
                                         .multilineTextAlignment(.trailing)
@@ -212,20 +208,16 @@ struct LogWorkoutView: View {
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.tertiary)
                                     .accessibilityHidden(true)
-                                TextField(
+                                RawNumberField.reps(
                                     "Reps",
-                                    value: Binding<Int?>(
-                                        get: { WorkoutEntryEditing.displayReps(set.reps) },
-                                        set: { newReps in
-                                            applyRepsEdit(
-                                                exerciseId: exerciseDraft.id,
-                                                setId: set.id,
-                                                newReps: newReps
-                                            )
-                                        }
-                                    ),
-                                    format: .number
-                                )
+                                    value: WorkoutEntryEditing.displayReps(set.reps)
+                                ) { newReps in
+                                    applyRepsEdit(
+                                        exerciseId: exerciseDraft.id,
+                                        setId: set.id,
+                                        newReps: newReps
+                                    )
+                                }
                                     .themeNumberField()
                                     .keyboardType(.numberPad)
                                     .multilineTextAlignment(.trailing)
