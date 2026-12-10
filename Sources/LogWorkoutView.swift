@@ -25,6 +25,62 @@ struct LogWorkoutDate: Equatable {
     }
 }
 
+/// Display text for the most recent completed effort of one exercise.
+struct LogLastSessionSummary: Equatable {
+    let title: String
+    let detail: String
+    let setup: String?
+    let hasHistory: Bool
+
+    static func make(
+        effort: ExerciseEffort?,
+        exerciseId: UUID,
+        exerciseName: String,
+        now: Date = .now,
+        calendar: Calendar = .current
+    ) -> Self {
+        guard let effort, !effort.sets.isEmpty else {
+            return Self(
+                title: "Last session",
+                detail: "Nothing logged for this exercise yet",
+                setup: nil,
+                hasHistory: false
+            )
+        }
+        let sets = effort.sets
+            .sorted { $0.setIndex < $1.setIndex }
+            .map {
+                GripperLoadPresentation.set($0.weight, reps: $0.reps, exerciseId: exerciseId, name: exerciseName)
+            }
+            .joined(separator: " · ")
+        return Self(
+            title: "Last session · \(relativeDay(effort.date, now: now, calendar: calendar))",
+            detail: sets,
+            setup: effort.resistanceProfile?.displayName,
+            hasHistory: true
+        )
+    }
+
+    static func relativeDay(_ date: Date, now: Date, calendar: Calendar) -> String {
+        let days = calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: date),
+            to: calendar.startOfDay(for: now)
+        ).day ?? 0
+        var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        if let locale = calendar.locale { style.locale = locale }
+        let formatted = date.formatted(style)
+        switch days {
+        case 0: return "Today"
+        case 1: return "Yesterday"
+        case 2...13: return "\(formatted) · \(days) days ago"
+        default: return formatted
+        }
+    }
+}
+
 struct LogWorkoutView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
@@ -48,6 +104,10 @@ struct LogWorkoutView: View {
     @State private var historyContext: ExerciseHistoryContext?
     @State private var newExerciseRequest: NewExerciseRequest?
     @FocusState private var focusedField: LogEntryField?
+    /// Most recent completed effort per selected exercise. Looked up when a row
+    /// appears or its exercise changes, never on every keystroke, because the
+    /// lookup also reads recovery exports.
+    @State private var latestEfforts: [UUID: LogLastSessionSummary] = [:]
 
     private var sortedExercises: [Exercise] {
         exercises.filter(\.isActive).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -92,6 +152,8 @@ struct LogWorkoutView: View {
                             ExerciseNotesControl(exercise: exercise)
                                 .id(exercise.id)
                         }
+
+                        lastSessionRow(for: exerciseDraft.exerciseId)
 
                         Button("Create New Exercise…") {
                             newExerciseRequest = NewExerciseRequest(draftId: exerciseDraft.id)
@@ -280,6 +342,56 @@ struct LogWorkoutView: View {
             NewExerciseSheet(existingExercises: exercises) { exercise in
                 applyCreatedExercise(exercise, to: request.draftId)
             }
+        }
+    }
+
+    /// What was accomplished the last time this exercise was trained, shown
+    /// right under the exercise picker. Tapping opens the full history.
+    @ViewBuilder
+    private func lastSessionRow(for exerciseId: UUID) -> some View {
+        let summary = latestEfforts[exerciseId]
+        Button {
+            historyContext = ExerciseHistoryContext(
+                exerciseId: exerciseId,
+                exerciseName: exerciseName(for: exerciseId)
+            )
+        } label: {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(summary?.title ?? "Last session")
+                        .eyebrowStyle()
+                    Text(summary?.detail ?? "Looking up your last session…")
+                        .numericStyle(.subheadline.weight(.medium))
+                        .foregroundStyle(summary?.hasHistory == true ? Color.primary : Color.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                    if let setup = summary?.setup {
+                        Text(setup)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                if summary?.hasHistory == true {
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(summary?.hasHistory != true)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Shows earlier sessions for this exercise")
+        .accessibilityIdentifier("log.lastSession")
+        .task(id: exerciseId) {
+            let name = exerciseName(for: exerciseId)
+            latestEfforts[exerciseId] = LogLastSessionSummary.make(
+                effort: recentEfforts(exerciseId: exerciseId, exerciseName: name).first,
+                exerciseId: exerciseId,
+                exerciseName: name
+            )
         }
     }
 
