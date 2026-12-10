@@ -2237,7 +2237,7 @@ enum AdaptiveExerciseSelectionService {
         var exposures: [Exposure] = []
         var seen = Set<String>()
         for entry in rotationSetEntries where entry.isLocked && entry.reps > 0 {
-            let exerciseID = CSDBRowIdentity.resolve(id: entry.exerciseId, name: nil, exercises: exercises)?.id ?? entry.exerciseId
+            let exerciseID = ExerciseConsolidation.resolve(id: entry.exerciseId, name: nil, exercises: exercises)?.id ?? entry.exerciseId
             guard let completedAt = completedRotation[entry.sessionId], activeExercises[exerciseID] != nil else {
                 continue
             }
@@ -2249,7 +2249,7 @@ enum AdaptiveExerciseSelectionService {
             }
         }
         for entry in adaptiveSetEntries where entry.isLocked && entry.reps > 0 {
-            let exerciseID = CSDBRowIdentity.resolve(id: entry.exerciseId, name: nil, exercises: exercises)?.id ?? entry.exerciseId
+            let exerciseID = ExerciseConsolidation.resolve(id: entry.exerciseId, name: nil, exercises: exercises)?.id ?? entry.exerciseId
             guard let completedAt = completedAdaptive[entry.adaptiveSessionId],
                   activeExercises[exerciseID] != nil else { continue }
             let key = "adaptive:\(entry.adaptiveSessionId.uuidString):\(exerciseID.uuidString)"
@@ -2481,7 +2481,7 @@ struct ExerciseEffortHistoryIndex {
     let rotationRowsBySession: [UUID: [RotationRow]]
     let adaptiveRowsBySession: [UUID: [AdaptiveRow]]
     let profilesByKey: [ProfileKey: [ExerciseResistanceProfile]]
-    let hasCanonicalCSDBRow: Bool
+    let consolidations: [ExerciseConsolidation]
 
     init(
         adaptiveSetEntries: [AdaptiveSetEntry],
@@ -2527,14 +2527,12 @@ struct ExerciseEffortHistoryIndex {
         rotationRowsBySession = rotation
         adaptiveRowsBySession = adaptive
         profilesByKey = profiles
-        hasCanonicalCSDBRow = CSDBRowIdentity.canonical(in: exercises) != nil
+        consolidations = ExerciseConsolidation.applied(in: exercises)
     }
 
-    /// Same result as `CSDBRowIdentity.historicalIDs(for:exercises:)`.
+    /// Same result as `ExerciseConsolidation.historicalIDs(for:exercises:)`.
     func historicalIDs(for id: UUID) -> Set<UUID> {
-        guard hasCanonicalCSDBRow,
-              id == CSDBRowIdentity.canonicalID || CSDBRowIdentity.legacyIDs.contains(id) else { return [id] }
-        return CSDBRowIdentity.legacyIDs.union([CSDBRowIdentity.canonicalID])
+        consolidations.first { $0.contains(id) }?.ids ?? [id]
     }
 
     /// Same result as `try? ResistanceProfileService.profile(...)` followed
@@ -2585,7 +2583,10 @@ enum ExerciseEffortLookupService {
                 progressionOccurrences.compactMap { occurrence -> (UUID, ClusterExerciseProgressionSnapshot)? in
                     guard let snapshot = occurrence.exerciseSnapshots.first(where: {
                         (($0.progressionKey == progressionKey) || FixedCycleClusterProgramService.acceptsBalancedHistory(
-                            requestedKey: progressionKey, exerciseId: exerciseId, snapshot: $0, occurrence: occurrence))
+                            requestedKey: progressionKey, exerciseId: exerciseId, snapshot: $0, occurrence: occurrence)
+                            || FixedCycleClusterProgramService.acceptsConsolidatedMovementKey(
+                                requestedKey: progressionKey, exerciseId: exerciseId, snapshotKey: $0.progressionKey,
+                                historicalIDs: historicalIDs))
                             && historicalIDs.contains($0.exerciseId)
                             && $0.completionStatus == .performed
                     }) else { return nil }
@@ -2802,7 +2803,7 @@ enum ExerciseEffortLookupService {
         case .notApplicable:
             // Consolidation never turns a stored resistance profile into DB
             // pounds merely because the current catalog is now dumbbell.
-            if (exerciseId == CSDBRowIdentity.canonicalID || CSDBRowIdentity.legacyIDs.contains(exerciseId)), historical != nil { return .different }
+            if historical != nil, ExerciseConsolidation.group(containing: exerciseId)?.profilesCarryOver == false { return .different }
             return .exact
         case .cable(let current):
             return ResistanceProfileComparison.compare(current: current, historical: historical)

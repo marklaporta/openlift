@@ -296,18 +296,104 @@ extension BootstrapDataService {
 
     /// Only future selection references change. Completed evidence is untouched.
     static func normalizeCSDBRowSelections(modelContext: ModelContext) throws {
-        func mapped(_ id: UUID) -> UUID { CSDBRowIdentity.legacyIDs.contains(id) ? CSDBRowIdentity.canonicalID : id }
-        for row in try modelContext.fetch(FetchDescriptor<CycleSlot>()) where CSDBRowIdentity.legacyIDs.contains(row.exerciseId) { row.exerciseId = mapped(row.exerciseId) }
-        for row in try modelContext.fetch(FetchDescriptor<RotationPoolEntry>()) where CSDBRowIdentity.legacyIDs.contains(row.exerciseId) { row.exerciseId = mapped(row.exerciseId) }
-        for row in try modelContext.fetch(FetchDescriptor<ClusterExercisePreference>()) where CSDBRowIdentity.legacyIDs.contains(row.exerciseId) { row.exerciseId = mapped(row.exerciseId) }
-        for row in try modelContext.fetch(FetchDescriptor<AdaptiveComplexComponent>()) where CSDBRowIdentity.legacyIDs.contains(row.exerciseId) { row.exerciseId = mapped(row.exerciseId) }
+        try normalizeConsolidatedSelections([.csDBRow], modelContext: modelContext)
+    }
+
+    /// Only future selection references change. Completed evidence (sets,
+    /// occurrences, snapshots, profiles, session overrides) is untouched.
+    static func normalizeConsolidatedSelections(_ groups: [ExerciseConsolidation], modelContext: ModelContext) throws {
+        let canonicalByLegacy = Dictionary(groups.flatMap { group in group.legacyIDs.map { ($0, group.canonicalID) } },
+                                           uniquingKeysWith: { first, _ in first })
+        guard !canonicalByLegacy.isEmpty else { return }
+        func isLegacy(_ id: UUID) -> Bool { canonicalByLegacy[id] != nil }
+        func mapped(_ id: UUID) -> UUID { canonicalByLegacy[id] ?? id }
+        for row in try modelContext.fetch(FetchDescriptor<CycleSlot>()) where isLegacy(row.exerciseId) { row.exerciseId = mapped(row.exerciseId) }
+        for row in try modelContext.fetch(FetchDescriptor<RotationPoolEntry>()) where isLegacy(row.exerciseId) { row.exerciseId = mapped(row.exerciseId) }
+        for row in try modelContext.fetch(FetchDescriptor<ClusterExercisePreference>()) where isLegacy(row.exerciseId) { row.exerciseId = mapped(row.exerciseId) }
+        for row in try modelContext.fetch(FetchDescriptor<AdaptiveComplexComponent>()) where isLegacy(row.exerciseId) { row.exerciseId = mapped(row.exerciseId) }
         for row in try modelContext.fetch(FetchDescriptor<AdaptiveExerciseSelectionPreference>()) {
-            if let id = row.pinnedExerciseId, CSDBRowIdentity.legacyIDs.contains(id) { row.pinnedExerciseId = mapped(id) }
-            if row.eligibleExerciseIds.contains(where: CSDBRowIdentity.legacyIDs.contains) {
+            if let id = row.pinnedExerciseId, isLegacy(id) { row.pinnedExerciseId = mapped(id) }
+            if row.eligibleExerciseIds.contains(where: isLegacy) {
                 var seen = Set<UUID>()
                 row.eligibleExerciseIds = row.eligibleExerciseIds.map(mapped).filter { seen.insert($0).inserted }
             }
         }
+    }
+}
+
+extension BootstrapDataService {
+    struct ExerciseConsolidationResult {
+        /// Markers of the groups this run consolidated (empty when already done).
+        let appliedMarkers: [String]
+        let backupURL: URL?
+        var didApply: Bool { !appliedMarkers.isEmpty }
+    }
+
+    /// Explicit rollout for the Dec 10 2026 duplicate-exercise merge: CS cable
+    /// row ×2 and Leg Curl + Lying Leg Curl. Legacy rows go inactive; every
+    /// set, occurrence, snapshot, profile and export keeps its original ID.
+    /// Not a schema migration and never run at normal startup.
+    @MainActor
+    static func consolidateDuplicateExercises(
+        _ groups: [ExerciseConsolidation] = ExerciseConsolidation.duplicateMerge2026_12_10,
+        modelContext: ModelContext,
+        backupDirectory: URL? = nil,
+        snapshot: (URL, URL) throws -> Void = StoreBackupService.snapshot
+    ) throws -> ExerciseConsolidationResult {
+        guard !modelContext.hasChanges else { throw ClusterRevisionError.pendingChanges }
+        let exercises = try modelContext.fetch(FetchDescriptor<Exercise>())
+        let markers = Set(try modelContext.fetch(FetchDescriptor<TrainingPreference>()).map(\.key))
+        var pending: [(group: ExerciseConsolidation, canonical: Exercise)] = []
+        for group in groups {
+            if markers.contains(group.marker) {
+                guard group.canonical(in: exercises) != nil else { throw ClusterRevisionError.invalidState }
+                continue
+            }
+            let present = exercises.filter { group.ids.contains($0.id) }
+            guard Set(present.map(\.id)) == group.ids,
+                  let canonical = present.first(where: { $0.id == group.canonicalID }),
+                  canonical.name == group.name, canonical.isActive,
+                  present.allSatisfy({ $0.primaryMuscle == canonical.primaryMuscle && $0.equipment == canonical.equipment }),
+                  !exercises.contains(where: { !group.ids.contains($0.id) && group.matches($0.name) }) else {
+                throw ClusterRevisionError.invalidState
+            }
+            pending.append((group, canonical))
+        }
+        guard !pending.isEmpty else { return ExerciseConsolidationResult(appliedMarkers: [], backupURL: nil) }
+
+        // An open draft may keep its canonical rows; it must not hold a legacy row.
+        let legacyIDs = Set(pending.flatMap { $0.group.legacyIDs })
+        let draftIDs = Set(try modelContext.fetch(FetchDescriptor<Session>()).filter { $0.status == .draft }.map(\.id))
+        guard !(try modelContext.fetch(FetchDescriptor<AdaptiveWorkoutSession>())).contains(where: { $0.status == .draft }),
+              !(try modelContext.fetch(FetchDescriptor<SetEntry>())).contains(where: { draftIDs.contains($0.sessionId) && legacyIDs.contains($0.exerciseId) }),
+              !(try modelContext.fetch(FetchDescriptor<ClusterExerciseOccurrenceOverride>())).contains(where: { draftIDs.contains($0.sessionId) && legacyIDs.contains($0.exerciseId) }) else {
+            throw ClusterRevisionError.draftHasWork
+        }
+
+        guard let storeURL = modelContext.container.configurations.first?.url,
+              FileManager.default.fileExists(atPath: storeURL.path) else { throw SeatedShrugBackupError.persistentStoreRequired }
+        let directory = try backupDirectory ?? FileManager.default.url(for: .documentDirectory,
+            in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("OpenLift/revision-backups")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let backup = directory.appendingPathComponent("before-duplicate-exercise-merge-\(UUID().uuidString).sqlite")
+        try snapshot(storeURL, backup)
+        guard StoreBackupService.isValidSnapshot(at: backup) else { throw SeatedShrugBackupError.verificationFailed }
+        do {
+            for (group, canonical) in pending {
+                let legacy = exercises.filter { group.legacyIDs.contains($0.id) }.sorted { $0.name < $1.name }
+                let carried = legacy.filter { !$0.notes.isEmpty }.map { "\($0.name) [\($0.id.uuidString)]:\n\($0.notes)" }
+                if !carried.isEmpty {
+                    canonical.notes = ([canonical.notes].filter { !$0.isEmpty }
+                        + ["Preserved setup notes from merged duplicates:\n" + carried.joined(separator: "\n\n")])
+                        .joined(separator: "\n\n")
+                }
+                legacy.forEach { $0.isActive = false }
+                modelContext.insert(TrainingPreference(key: group.marker, modeRawValue: group.canonicalID.uuidString))
+            }
+            try normalizeConsolidatedSelections(pending.map { $0.group }, modelContext: modelContext)
+            try modelContext.save()
+            return ExerciseConsolidationResult(appliedMarkers: pending.map { $0.group.marker }, backupURL: backup)
+        } catch { modelContext.rollback(); throw error }
     }
 }
 

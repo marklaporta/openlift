@@ -119,17 +119,17 @@ enum MovementHistoryService {
             }
         }
         // Resolved once: the consolidation check scans the whole catalog.
-        let csdbCanonical = CSDBRowIdentity.canonical(in: exercises)
+        let consolidated = ExerciseConsolidation.applied(in: exercises).compactMap { group in
+            group.canonical(in: exercises).map { (group, $0) }
+        }
+        func consolidation(_ performance: MovementHistoryPerformance) -> (ExerciseConsolidation, Exercise)? {
+            // Same rule as ExerciseConsolidation.resolve(id:name:exercises:):
+            // a recorded ID decides; only an ID-less snapshot matches by name.
+            if let id = performance.exerciseID { return consolidated.first { $0.0.contains(id) } }
+            return consolidated.first { $0.0.matches(performance.name) }
+        }
         func canonical(_ performance: MovementHistoryPerformance) -> Exercise? {
-            if let id = performance.exerciseID,
-               id != CSDBRowIdentity.canonicalID && !CSDBRowIdentity.legacyIDs.contains(id) { return nil }
-            // Same rule as CSDBRowIdentity.resolve(id:name:exercises:).
-            guard let csdbCanonical else { return nil }
-            let id = performance.exerciseID
-            guard id == CSDBRowIdentity.canonicalID
-                    || id.map(CSDBRowIdentity.legacyIDs.contains) == true
-                    || CSDBRowIdentity.matches(performance.name) else { return nil }
-            return csdbCanonical
+            consolidation(performance)?.1
         }
         func identity(_ performance: MovementHistoryPerformance) -> String {
             if let canonical = canonical(performance) {
@@ -146,7 +146,7 @@ enum MovementHistoryService {
             let canonical = canonical(latest)
             let resolvedID = UUID(uuidString: id) ?? latest.exerciseID
             let name = canonical?.name ?? resolvedID.flatMap { catalog[$0]?.name } ?? latest.name
-            let aliases = canonical == nil ? [] : CSDBRowIdentity.names
+            let aliases = consolidation(latest)?.0.names ?? []
             return MovementHistory(id: id, exerciseID: canonical?.id ?? resolvedID, name: name,
                 searchNames: Array(Set(history.map(\.name) + [name] + aliases)),
                 usesResistanceProfiles: resolvedID.flatMap { catalog[$0]?.equipment.supportsResistanceProfile } ?? history.contains(where: { $0.profile != nil }),

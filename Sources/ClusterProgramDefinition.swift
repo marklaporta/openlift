@@ -20,7 +20,7 @@ struct ClusterProgramDefinition: Codable, Equatable {
                 case .id(let id): found = catalog.first { $0.id == id }
                 case .name(let name): found = CompactExerciseName.resolve(name, in: catalog)
                 case .consolidatedRowName(let name):
-                    found = CSDBRowIdentity.resolve(id: nil, name: name, exercises: catalog)
+                    found = ExerciseConsolidation.resolve(id: nil, name: name, exercises: catalog)
                         ?? CompactExerciseName.resolve(name, in: catalog)
                 }
                 if let found { return found }

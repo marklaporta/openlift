@@ -65,8 +65,8 @@ enum ExerciseCatalogService {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedName = normalizedExerciseName(trimmedName)
 
-        if CSDBRowIdentity.resolve(id: nil, name: trimmedName, exercises: existingExercises) != nil {
-            throw ExerciseCatalogError.duplicateName(CSDBRowIdentity.name)
+        if let canonical = ExerciseConsolidation.resolve(id: nil, name: trimmedName, exercises: existingExercises) {
+            throw ExerciseCatalogError.duplicateName(canonical.name)
         }
         if existingExercises.contains(where: { normalizedExerciseName($0.name) == normalizedName }) {
             throw ExerciseCatalogError.duplicateName(trimmedName)
@@ -100,41 +100,138 @@ enum ExerciseCatalogService {
 
 /// User-confirmed equivalents. Old catalog rows remain inactive so frozen
 /// exports, occurrences, profiles and set IDs retain their original evidence.
-enum CSDBRowIdentity {
-    static let canonicalID = UUID(uuidString: "3122AC62-0E70-467F-AFA8-B890D6B334D1")!
-    static let legacyIDs: Set<UUID> = [
-        UUID(uuidString: "45F7D9A2-52D5-4172-ACE7-78AEB5BF2C6F")!,
-        UUID(uuidString: "7C799565-C77C-4332-B5C8-F70EC9BC6B49")!
-    ]
-    static let name = "CS DB Row"
-    static let marker = "exercise-consolidation-cs-db-row-2026-09-17"
-    static let names = ["CS DB Row", "Helms Row", "Chest Supported Row", "CS Row", "Chest-Supported Dumbbell Row", "CS Dumbbell Row", "Chest Supported DB Row"]
+/// A group takes effect only once its explicit consolidation has run: every
+/// legacy row is present and inactive and the canonical row is active.
+struct ExerciseConsolidation: Equatable, Sendable {
+    let canonicalID: UUID
+    let legacyIDs: Set<UUID>
+    /// The canonical row's stored name (an identity key; never a label).
+    let name: String
+    let marker: String
+    /// Name-only evidence (old exports, published cycles) for this movement.
+    let names: [String]
+    /// False when consolidation changed equipment, so a stored cable
+    /// profile on a legacy row is never comparable with the canonical row.
+    let profilesCarryOver: Bool
 
-    static func matches(_ name: String) -> Bool {
-        let key = name.lowercased().filter { $0.isLetter || $0.isNumber }
-        return names.contains { $0.lowercased().filter { $0.isLetter || $0.isNumber } == key }
+    var ids: Set<UUID> { legacyIDs.union([canonicalID]) }
+
+    func contains(_ id: UUID) -> Bool { id == canonicalID || legacyIDs.contains(id) }
+
+    func matches(_ name: String) -> Bool {
+        let key = Self.key(name)
+        return names.contains { Self.key($0) == key }
     }
 
-    static func canonical(in exercises: [Exercise]) -> Exercise? {
+    func canonical(in exercises: [Exercise]) -> Exercise? {
         // The short label alone is not evidence of the explicit consolidation.
         let legacy = exercises.filter { legacyIDs.contains($0.id) }
         guard Set(legacy.map(\.id)) == legacyIDs, legacy.allSatisfy({ !$0.isActive }) else { return nil }
         return exercises.first { $0.id == canonicalID && $0.name == name && $0.isActive }
     }
 
-    static func resolve(id: UUID?, name: String?, exercises: [Exercise]) -> Exercise? {
+    func resolve(id: UUID?, name: String?, exercises: [Exercise]) -> Exercise? {
         guard let canonical = canonical(in: exercises),
-              id == canonicalID || id.map(legacyIDs.contains) == true || name.map(matches) == true else { return nil }
+              id.map(contains) == true || name.map(matches) == true else { return nil }
         return canonical
     }
 
+    func historicalIDs(for id: UUID, exercises: [Exercise]) -> Set<UUID> {
+        guard contains(id), canonical(in: exercises) != nil else { return [id] }
+        return ids
+    }
+
+    private static func key(_ name: String) -> String {
+        name.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+}
+
+extension ExerciseConsolidation {
+    static let csDBRow = ExerciseConsolidation(
+        canonicalID: UUID(uuidString: "3122AC62-0E70-467F-AFA8-B890D6B334D1")!,
+        legacyIDs: [UUID(uuidString: "45F7D9A2-52D5-4172-ACE7-78AEB5BF2C6F")!,
+                    UUID(uuidString: "7C799565-C77C-4332-B5C8-F70EC9BC6B49")!],
+        name: "CS DB Row",
+        marker: "exercise-consolidation-cs-db-row-2026-09-17",
+        names: ["CS DB Row", "Helms Row", "Chest Supported Row", "CS Row", "Chest-Supported Dumbbell Row", "CS Dumbbell Row", "Chest Supported DB Row"],
+        profilesCarryOver: false)
+
+    /// Mark entered the chest-supported cable row twice by mistake (Dec 10 2026).
+    static let csCableRow = ExerciseConsolidation(
+        canonicalID: UUID(uuidString: "921ADA85-9DED-412E-B74B-DF4CB6661284")!,
+        legacyIDs: [UUID(uuidString: "87A21249-FE4B-4C3E-8F5B-E02944C57263")!],
+        name: "Chest-Supported Cable Row",
+        marker: "exercise-consolidation-cs-cable-row-2026-12-10",
+        names: ["Chest-Supported Cable Row", "Chest Supported Cable Row", "CS Cable Row"],
+        profilesCarryOver: true)
+
+    /// "Leg Curl" and "Lying Leg Curl" are both Mark's prone lying curl (Dec 10 2026).
+    static let lyingLegCurl = ExerciseConsolidation(
+        canonicalID: UUID(uuidString: "30C9B46E-72CE-48BE-B5FF-021191CC05DD")!,
+        legacyIDs: [UUID(uuidString: "82968C47-48C4-45FD-99B0-9E4582695298")!],
+        name: "Leg Curl",
+        marker: "exercise-consolidation-lying-leg-curl-2026-12-10",
+        names: ["Leg Curl", "Lying Leg Curl"],
+        profilesCarryOver: true)
+
+    static let all: [ExerciseConsolidation] = [.csDBRow, .csCableRow, .lyingLegCurl]
+
+    /// The groups added together by the Dec 10 2026 duplicate-exercise merge.
+    static let duplicateMerge2026_12_10: [ExerciseConsolidation] = [.csCableRow, .lyingLegCurl]
+
+    static func group(containing id: UUID) -> ExerciseConsolidation? {
+        all.first { $0.contains(id) }
+    }
+
+    /// Groups whose explicit consolidation has run in this catalog.
+    static func applied(in exercises: [Exercise]) -> [ExerciseConsolidation] {
+        all.filter { $0.canonical(in: exercises) != nil }
+    }
+
+    static func resolve(id: UUID?, name: String?, exercises: [Exercise]) -> Exercise? {
+        for group in all {
+            if let canonical = group.resolve(id: id, name: name, exercises: exercises) { return canonical }
+        }
+        return nil
+    }
+
     static func historicalIDs(for id: UUID, exercises: [Exercise]) -> Set<UUID> {
-        guard canonical(in: exercises) != nil, id == canonicalID || legacyIDs.contains(id) else { return [id] }
-        return legacyIDs.union([canonicalID])
+        group(containing: id)?.historicalIDs(for: id, exercises: exercises) ?? [id]
+    }
+}
+
+/// The first consolidation (Sep 2026). Kept as a name for code and tests
+/// that are specific to the CS DB Row revision and recovery repair.
+enum CSDBRowIdentity {
+    static let group = ExerciseConsolidation.csDBRow
+    static let canonicalID = group.canonicalID
+    static let legacyIDs = group.legacyIDs
+    static let name = group.name
+    static let marker = group.marker
+    static let names = group.names
+
+    static func matches(_ name: String) -> Bool { group.matches(name) }
+    static func canonical(in exercises: [Exercise]) -> Exercise? { group.canonical(in: exercises) }
+    static func resolve(id: UUID?, name: String?, exercises: [Exercise]) -> Exercise? {
+        group.resolve(id: id, name: name, exercises: exercises)
+    }
+    static func historicalIDs(for id: UUID, exercises: [Exercise]) -> Set<UUID> {
+        group.historicalIDs(for: id, exercises: exercises)
     }
 }
 
 extension CSDBRowIdentity {
+    static func historyEfforts(for exerciseID: UUID, exercises: [Exercise], sessions: [Session],
+        entries: [SetEntry], adaptiveSessions: [AdaptiveWorkoutSession], adaptiveEntries: [AdaptiveSetEntry],
+        profiles: [ExerciseResistanceProfile]
+    ) -> [ExerciseEffort]? {
+        guard group.contains(exerciseID) else { return nil }
+        return ExerciseConsolidation.historyEfforts(for: exerciseID, exercises: exercises, sessions: sessions,
+            entries: entries, adaptiveSessions: adaptiveSessions, adaptiveEntries: adaptiveEntries, profiles: profiles)
+    }
+}
+
+extension ExerciseConsolidation {
     /// Per-exercise history sheets keep each original identity/occurrence's
     /// rows and resistance profile separate while sharing the canonical title.
     static func historyEfforts(for exerciseID: UUID, exercises: [Exercise], sessions: [Session],
@@ -177,19 +274,18 @@ extension CSDBRowIdentity {
 /// never rewritten. Snapshot names resolve the same way, so completed history
 /// shows the same label as the live catalog.
 enum ExerciseDisplayName {
-    /// Exact stored spellings that share a lookup key with another exercise
-    /// but are distinct catalog rows. They keep distinct labels.
-    private static let exact: [String: String] = [
-        "Chest Supported Cable Row": "Row, CS Cable",
-        "Chest-Supported Cable Row": "Row, CS Cable (2)"
-    ]
-
-    /// Unused catalog rows Mark asked to drop from the pickers (Dec 10 2026).
-    /// Display-only: the row stays in the catalog and in any history.
-    private static let hiddenFromPickers: Set<String> = [CompactExerciseName.key("Cable Fly")]
+    /// Unused catalog rows Mark asked to drop from the pickers (Dec 10 2026),
+    /// plus the duplicate rows merged into one exercise that day (they go
+    /// inactive once the merge runs; until then only the canonical row is
+    /// offered). Display-only: the row stays in the catalog and in any history.
+    private static let hiddenFromPickers: Set<String> = [CompactExerciseName.key("Cable Fly"),
+                                                         CompactExerciseName.key("Lying Leg Curl")]
+    /// Exact spellings for rows that share a lookup key with a kept row.
+    private static let hiddenExactNames: Set<String> = ["Chest Supported Cable Row"]
 
     static func isHiddenFromPickers(_ storedName: String) -> Bool {
-        hiddenFromPickers.contains(CompactExerciseName.key(storedName))
+        hiddenExactNames.contains(storedName.trimmingCharacters(in: .whitespacesAndNewlines))
+            || hiddenFromPickers.contains(CompactExerciseName.key(storedName))
     }
 
     private static let labels: [String: String] = Dictionary(uniqueKeysWithValues: [
@@ -202,6 +298,8 @@ enum ExerciseDisplayName {
         ("DB Lat Pullover", "Pullover, DB"),
         ("Cable Row", "Row, Cable"),
         ("CS DB Row", "Row, CS DB"),
+        // "Chest Supported Cable Row" shares this key: one merged exercise.
+        ("Chest-Supported Cable Row", "Row, CS Cable"),
         ("SA Cable Row", "Row, SA Cable"),
         ("SA CS Cable Row", "Row, SA CS Cable"),
         ("SA DB Row", "Row, SA DB"),
@@ -244,9 +342,10 @@ enum ExerciseDisplayName {
         ("Romanian Deadlift", "Deadlift, Romanian"),
         ("Stiff-Leg Deadlift", "Deadlift, Stiff-Leg"),
         ("Rhino Harness SLDL", "Deadlift, Stiff-Leg Rhino Harness"),
-        // Mark confirmed "Leg Curl" is the lying (prone) curl he logs.
+        // Mark confirmed "Leg Curl" is the lying (prone) curl he logs; the
+        // two rows are one merged exercise.
         ("Leg Curl", "Leg Curl, Lying"),
-        ("Lying Leg Curl", "Leg Curl, Lying (2)"),
+        ("Lying Leg Curl", "Leg Curl, Lying"),
         ("Seated Leg Curl", "Leg Curl, Seated"),
         // Quads
         ("Bulgarian Split Squat", "Split Squat, Bulgarian"),
@@ -281,12 +380,7 @@ enum ExerciseDisplayName {
     /// The label to show for a stored or snapshot exercise name. Names with
     /// no mapping (user-created exercises) are shown exactly as stored.
     static func label(_ storedName: String) -> String {
-        let trimmed = storedName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let label = exact[trimmed] { return label }
-        if exact.keys.contains(where: { CompactExerciseName.key($0) == CompactExerciseName.key(trimmed) }) {
-            return storedName
-        }
-        return labels[CompactExerciseName.key(trimmed)] ?? storedName
+        labels[CompactExerciseName.key(storedName)] ?? storedName
     }
 
     /// Search matches the label, the stored name and expanded abbreviations,

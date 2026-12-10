@@ -46,16 +46,22 @@ final class ExerciseDisplayNameTests: XCTestCase {
         XCTAssertEqual(exercise("Flat DB Press").displayName, "Press, Flat DB")
     }
 
-    func testDistinctRowsThatShareALookupKeyKeepDistinctLabels() {
+    func testMergedDuplicatesShareOneLabelAndOnlyTheCanonicalRowIsPickable() {
         XCTAssertEqual(ExerciseDisplayName.label("Chest Supported Cable Row"), "Row, CS Cable")
-        XCTAssertEqual(ExerciseDisplayName.label("Chest-Supported Cable Row"), "Row, CS Cable (2)")
-        XCTAssertEqual(ExerciseDisplayName.label("chest supported cable-row"), "chest supported cable-row",
-                       "An unlisted spelling of the ambiguous pair is not assigned to either row")
+        XCTAssertEqual(ExerciseDisplayName.label("Chest-Supported Cable Row"), "Row, CS Cable")
+        XCTAssertEqual(ExerciseDisplayName.label("Leg Curl"), "Leg Curl, Lying")
+        XCTAssertEqual(ExerciseDisplayName.label("Lying Leg Curl"), "Leg Curl, Lying")
+        XCTAssertTrue(ExerciseDisplayName.isHiddenFromPickers("Chest Supported Cable Row"))
+        XCTAssertFalse(ExerciseDisplayName.isHiddenFromPickers("Chest-Supported Cable Row"))
+        XCTAssertTrue(ExerciseDisplayName.isHiddenFromPickers("Lying Leg Curl"))
+        XCTAssertFalse(ExerciseDisplayName.isHiddenFromPickers("Leg Curl"))
+        XCTAssertFalse(ExerciseDisplayName.isHiddenFromPickers("SA CS Cable Row"))
+        XCTAssertFalse(ExerciseDisplayName.isHiddenFromPickers("Seated Leg Curl"))
     }
 
-    func testEveryPhoneCatalogLabelIsUnique() {
-        let labels = phoneCatalog.map { ExerciseDisplayName.label($0.0) }
-        XCTAssertEqual(Set(labels).count, phoneCatalog.count, "Duplicate labels: \(Dictionary(grouping: labels, by: { $0 }).filter { $0.value.count > 1 }.keys)")
+    func testEveryPickablePhoneCatalogLabelIsUnique() {
+        let labels = phoneCatalog.filter { !ExerciseDisplayName.isHiddenFromPickers($0.0) }.map { ExerciseDisplayName.label($0.0) }
+        XCTAssertEqual(Set(labels).count, labels.count, "Duplicate labels: \(Dictionary(grouping: labels, by: { $0 }).filter { $0.value.count > 1 }.keys)")
     }
 
     func testLabelingNeverChangesStoredNames() {
@@ -101,7 +107,8 @@ final class ExerciseDisplayNameTests: XCTestCase {
 
         let total = ExercisePickerSections.groups(rows).flatMap { ExercisePickerSections.movements(rows, in: $0) }
             .reduce(0) { $0 + $1.exercises.count }
-        XCTAssertEqual(total, phoneCatalog.count - 1, "Every active exercise appears exactly once except the hidden Cable Fly")
+        XCTAssertEqual(total, phoneCatalog.count - 3,
+                       "Every active exercise appears exactly once except the hidden Cable Fly and the two merged duplicates")
     }
 
     func testSearchSpansGroups() {
@@ -114,7 +121,7 @@ final class ExerciseDisplayNameTests: XCTestCase {
 
     func testMarksAnswersLeaveStoredDataUntouched() {
         XCTAssertEqual(ExerciseDisplayName.label("Leg Curl"), "Leg Curl, Lying")
-        XCTAssertEqual(ExerciseDisplayName.label("Lying Leg Curl"), "Leg Curl, Lying (2)")
+        XCTAssertEqual(ExerciseDisplayName.label("Lying Leg Curl"), "Leg Curl, Lying")
         XCTAssertEqual(ExerciseDisplayName.label("Cable Fly"), "Flye, Cable", "History still labels the hidden row")
         let fly = exercise("Cable Fly"), press = exercise("Flat DB Press")
         XCTAssertTrue(fly.isActive)

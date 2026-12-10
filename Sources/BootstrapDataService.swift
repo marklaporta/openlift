@@ -225,7 +225,7 @@ enum BootstrapDataService {
         for entry in defaultExerciseCatalog where
             !currentNames.contains(CompactExerciseName.key(entry.0))
                 && !currentExercises.contains(where: { satisfiesCatalogAlias($0, for: entry.0) })
-                && CSDBRowIdentity.resolve(id: nil, name: entry.0, exercises: currentExercises) == nil {
+                && ExerciseConsolidation.resolve(id: nil, name: entry.0, exercises: currentExercises) == nil {
             let exercise = Exercise(name: CompactExerciseName.display(entry.0), primaryMuscle: entry.1, type: entry.2, equipment: entry.3)
             if entry.0 == FixedCycleClusterProgramService.sideDeltExerciseName {
                 guard !currentExercises.contains(where: { $0.id == FixedCycleClusterProgramService.sideDeltExerciseID }) else {
@@ -1255,8 +1255,9 @@ enum BootstrapDataService {
         if modelContext.hasChanges {
             try modelContext.save()
         }
-        if CSDBRowIdentity.canonical(in: catalog) != nil {
-            try normalizeCSDBRowSelections(modelContext: modelContext)
+        let consolidated = ExerciseConsolidation.applied(in: catalog)
+        if !consolidated.isEmpty {
+            try normalizeConsolidatedSelections(consolidated, modelContext: modelContext)
             if modelContext.hasChanges { try modelContext.save() }
         }
         return result
@@ -1287,7 +1288,7 @@ enum BootstrapDataService {
         // Completed recovery keeps the original identity, including name-only
         // exports from before IDs were recorded. Equivalence is for future
         // selection/history lookup, not for importing a second copy of a set.
-        return CSDBRowIdentity.resolve(id: id, name: name, exercises: Array(byId.values))
+        return ExerciseConsolidation.resolve(id: id, name: name, exercises: Array(byId.values))
     }
 
     private static func canonicalExerciseName(_ name: String) -> String {
@@ -2371,7 +2372,7 @@ enum BootstrapDataService {
 
     static func defaultStarterTemplate(exercises: [Exercise]) throws -> CycleTemplate {
         func exercise(named name: String) throws -> Exercise {
-            if let canonical = CSDBRowIdentity.resolve(id: nil, name: name, exercises: exercises) { return canonical }
+            if let canonical = ExerciseConsolidation.resolve(id: nil, name: name, exercises: exercises) { return canonical }
             guard let exercise = CompactExerciseName.resolve(name, in: exercises) else {
                 throw NSError(
                     domain: "OpenLiftBootstrapDataService",
@@ -2793,7 +2794,7 @@ enum FixedCycleClusterProgramService {
                 return exercise
             }
             for candidate in candidates {
-                if let canonical = CSDBRowIdentity.resolve(id: nil, name: candidate, exercises: exercises) { return canonical }
+                if let canonical = ExerciseConsolidation.resolve(id: nil, name: candidate, exercises: exercises) { return canonical }
                 if let exercise = CompactExerciseName.resolve(candidate, in: exercises) { return exercise }
             }
             throw ProgramError.requiredExerciseMissing(candidates[0])

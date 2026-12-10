@@ -67,7 +67,8 @@ Direct export delivers the corrected payload as a new record with the same
 
 The History tab opens in **Movements**: recent-first movement browsing with always-visible
 exercise search and an A–Z sort option. Search accepts compact/expanded names and
-explicitly consolidated CS DB Row aliases. Tap a movement for literal set weights
+the names of explicitly consolidated exercises (CS DB Row, CS cable row, lying
+leg curl). Tap a movement for literal set weights
 and reps across workouts. **Workouts** retains the date-first list and session details.
 
 Movement details default to the most recent progression-key/resistance-profile
@@ -410,6 +411,33 @@ matches, including inactive legacy rows. Only unresolved names fall back to the
 canonical equivalent: redirecting a known name-only export would duplicate its
 sets alongside the preserved historical identity. Catalog seeding and new-entry
 validation do not recreate selectable aliases.
+
+### Duplicate exercise merge (Dec 2026)
+
+`ExerciseConsolidation` generalizes the CS DB Row identity. Two more groups,
+confirmed by Mark on Dec 10 2026, use the same rules:
+
+| Canonical (stays active) | Legacy (goes inactive) | Marker |
+|---|---|---|
+| Chest-Supported Cable Row `921ADA85…` | Chest Supported Cable Row `87A21249…` | `exercise-consolidation-cs-cable-row-2026-12-10` |
+| Leg Curl `30C9B46E…` | Lying Leg Curl `82968C47…` | `exercise-consolidation-lying-leg-curl-2026-12-10` |
+
+Both pairs keep their equipment, so stored cable profiles stay comparable
+(unlike the DB row, whose legacy cable profiles never match). The explicit
+rollout is the launch argument `OPENLIFT_MERGE_DUPLICATE_EXERCISES_2026_12_10`
+(`BootstrapDataService.consolidateDuplicateExercises`). It takes a verified
+store backup (`revision-backups/before-duplicate-exercise-merge-*.sqlite`),
+refuses an open adaptive draft or a Fixed draft holding a legacy row, marks the
+legacy rows inactive, remaps future selections (template slots, pools, cluster
+preferences, adaptive complexes and selection preferences) and records one
+marker per group. A rerun is a no-op. Completed sets, occurrences, snapshots,
+session overrides, profiles and exports keep their original IDs.
+
+The v7 movement key embeds the exercise UUID, so after the merge the Leg Curl
+slot also accepts a snapshot keyed with Lying Leg Curl's movement key for the
+same role (the Oct 2026 swap), never any other identity. Both spellings show
+one label ("Row, CS Cable", "Leg Curl, Lying"); the legacy rows are hidden from
+pickers even before the merge runs.
 
 ## CoC gripper model storage (V16)
 

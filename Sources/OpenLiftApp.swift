@@ -225,6 +225,12 @@ struct OpenLiftApp: App {
                 print("OPENLIFT_CS_DB_ROW_CONSOLIDATION applied=\(result.didApply) backup=\(result.backupURL?.lastPathComponent ?? "none")")
             } catch { print("OPENLIFT_CS_DB_ROW_CONSOLIDATION_FAILED \(error.localizedDescription)") }
         }
+        if startup.issue == nil, AppRuntime.shouldMergeDuplicateExercises {
+            do {
+                let result = try BootstrapDataService.consolidateDuplicateExercises(modelContext: ModelContext(startup.container))
+                print("OPENLIFT_DUPLICATE_EXERCISE_MERGE applied=\(result.appliedMarkers.joined(separator: ",")) backup=\(result.backupURL?.lastPathComponent ?? "none")")
+            } catch { print("OPENLIFT_DUPLICATE_EXERCISE_MERGE_FAILED \(error.localizedDescription)") }
+        }
         if startup.issue == nil, AppRuntime.shouldRepairCSDBRowRecovery {
             do {
                 let result = try BootstrapDataService.repairCSDBRowRecoveryDuplicates(modelContext: ModelContext(startup.container))

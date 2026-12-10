@@ -641,12 +641,13 @@ struct LogWorkoutView: View {
     }
 
     private func recentEfforts(exerciseId: UUID, exerciseName: String) -> [ExerciseEffort] {
-        if var merged = CSDBRowIdentity.historyEfforts(for: exerciseId, exercises: exercises,
+        if let group = ExerciseConsolidation.group(containing: exerciseId),
+           var merged = ExerciseConsolidation.historyEfforts(for: exerciseId, exercises: exercises,
             sessions: sessions, entries: setEntries, adaptiveSessions: adaptiveSessions,
             adaptiveEntries: adaptiveSetEntries, profiles: resistanceProfiles) {
             let localSessions = Set(merged.compactMap { $0.id.split(separator: "|").first.map { String($0).lowercased() } })
             var exportIDs = Set<String>()
-            for name in CSDBRowIdentity.names {
+            for name in group.names {
                 for item in exportedEfforts(exerciseName: name) where !localSessions.contains(item.id.lowercased()) {
                     let identity = "\(item.id.lowercased())|\(name)"
                     if exportIDs.insert(identity).inserted {
@@ -706,10 +707,19 @@ struct LogWorkoutView: View {
         guard exercises.first(where: { $0.id == exerciseId })?
             .equipment.supportsResistanceProfile == true else {
             let efforts = recentEfforts(exerciseId: exerciseId, exerciseName: exerciseName)
-            return CSDBRowIdentity.resolve(id: exerciseId, name: nil, exercises: exercises) == nil
+            let group = ExerciseConsolidation.group(containing: exerciseId)
+            return group?.profilesCarryOver != false
+                || ExerciseConsolidation.resolve(id: exerciseId, name: nil, exercises: exercises) == nil
                 ? efforts : efforts.filter { $0.resistanceProfile == nil }
         }
         guard let current = defaultResistanceProfile(for: exerciseId) else { return [] }
+        if ExerciseConsolidation.resolve(id: exerciseId, name: nil, exercises: exercises) != nil {
+            // Consolidated history keys efforts by session and original row;
+            // each effort already carries its own frozen profile.
+            return recentEfforts(exerciseId: exerciseId, exerciseName: exerciseName).filter {
+                ResistanceProfileComparison.compare(current: current, historical: $0.resistanceProfile) == .exact
+            }
+        }
         return recentEfforts(exerciseId: exerciseId, exerciseName: exerciseName).filter { effort in
             guard let sessionId = UUID(uuidString: effort.id),
                   let profile = resistanceProfiles.first(where: {

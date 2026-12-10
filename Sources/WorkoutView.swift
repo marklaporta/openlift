@@ -3508,12 +3508,13 @@ struct WorkoutView: View {
     }
 
     private func recentEfforts(exerciseId: UUID, exerciseName: String) -> [ExerciseEffort] {
-        if var merged = CSDBRowIdentity.historyEfforts(for: exerciseId, exercises: exercises,
+        if let group = ExerciseConsolidation.group(containing: exerciseId),
+           var merged = ExerciseConsolidation.historyEfforts(for: exerciseId, exercises: exercises,
             sessions: sessions, entries: setEntries, adaptiveSessions: adaptiveSessions,
             adaptiveEntries: adaptiveSetEntries, profiles: resistanceProfiles) {
             let localSessions = Set(merged.compactMap { $0.id.split(separator: "|").first.map { String($0).lowercased() } })
             var exportIDs = Set<String>()
-            for name in CSDBRowIdentity.names {
+            for name in group.names {
                 for item in exportedEfforts(exerciseName: name) where !localSessions.contains(item.id.lowercased()) {
                     let identity = "\(item.id.lowercased())|\(name)"
                     if exportIDs.insert(identity).inserted {

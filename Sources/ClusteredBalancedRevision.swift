@@ -48,6 +48,18 @@ extension FixedCycleClusterProgramService {
         return occurrence.clusterID == Cluster.cluster3.rawValue && snapshot.position == 1 && snapshot.muscle == .calves
     }
 
+    /// v7 movement keys embed the exercise UUID. After an explicit exercise
+    /// consolidation the legacy row's key for the same role is the same
+    /// progression identity (Lying Leg Curl performed in the Leg Curl slot).
+    /// `historicalIDs` is non-trivial only once the consolidation has run.
+    static func acceptsConsolidatedMovementKey(requestedKey: String, exerciseId: UUID,
+        snapshotKey: String, historicalIDs: Set<UUID>) -> Bool {
+        guard snapshotKey != requestedKey, historicalIDs.count > 1, historicalIDs.contains(exerciseId),
+              let role = ["legs", "shoulders", "calves"].first(where: { requestedKey == balancedMovementKey(role: $0, exerciseId: exerciseId) })
+        else { return false }
+        return historicalIDs.contains { $0 != exerciseId && snapshotKey == balancedMovementKey(role: role, exerciseId: $0) }
+    }
+
     static func balancedProgressionKey(selection: Selection, slotPosition: Int, exerciseId: UUID) -> String? {
         guard selection.programVersionID == balancedVersionID else { return nil }
         switch selection.cluster {

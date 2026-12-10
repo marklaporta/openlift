@@ -142,7 +142,7 @@ enum PublishedCycleService {
             guard let uuid = UUID(uuidString: idText) else {
                 throw PublishedCycleError.invalidExerciseId(idText)
             }
-            if let canonical = CSDBRowIdentity.resolve(id: uuid, name: nil, exercises: Array(byId.values)) { return canonical }
+            if let canonical = ExerciseConsolidation.resolve(id: uuid, name: nil, exercises: Array(byId.values)) { return canonical }
             guard let exercise = byId[uuid] else {
                 throw PublishedCycleError.unknownExerciseReference(idText)
             }
@@ -150,7 +150,7 @@ enum PublishedCycleService {
         }
 
         if let name = slotDoc.exerciseName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-            if let canonical = CSDBRowIdentity.resolve(id: nil, name: name, exercises: Array(byId.values)) { return canonical }
+            if let canonical = ExerciseConsolidation.resolve(id: nil, name: name, exercises: Array(byId.values)) { return canonical }
             if let exercise = byName[name.lowercased()] {
                 return exercise
             }
