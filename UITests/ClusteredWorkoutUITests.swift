@@ -24,6 +24,10 @@ final class ClusteredWorkoutUITests: OpenLiftUITestCase {
         scrollToElement(complete, in: app); complete.tap()
         let finish = app.buttons["Finish Workout"]
         scrollToElement(finish, in: app); finish.tap()
+        // Completion saves before the recap replaces the draft; scrolling before
+        // it renders can spend the whole swipe budget on the old list.
+        let finished = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: finish)
+        XCTAssertEqual(XCTWaiter().wait(for: [finished], timeout: 10), .completed, "Finish Workout replaced by the recap")
         let nextFirst = app.descendants(matching: .any).matching(identifier: "fixed.nextCluster.cluster-1").firstMatch
         scrollToElement(nextFirst, in: app)
         XCTAssertTrue(nextFirst.label.contains("Unchanged"))

@@ -97,22 +97,22 @@ class OpenLiftUITestCase: XCTestCase {
         }
     }
 
-    // A lazy List cannot realize an off-screen row merely by waiting for it to
-    // exist. Start scrolling immediately; XCTest still synchronizes every query
-    // and gesture, and the final existence/hittability safety waits are unchanged.
-    // Callers returning to an earlier section can name the direction instead of
-    // spending 16 gestures searching toward the wrong end of the list first.
     /// Menu items appear with an animation; tapping before the item is hittable
     /// can be dropped. Wait for it, tap, then wait for the menu to close.
     func tapMenuItem(_ label: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let item = app.buttons[label].firstMatch
-        let ready = expectation(for: NSPredicate(format: "exists == true AND hittable == true"), evaluatedWith: item)
+        let ready = expectation(for: NSPredicate(format: "exists == true AND isHittable == true"), evaluatedWith: item)
         XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 5), .completed, "Menu item \(label) appears", file: file, line: line)
         item.tap()
         let closed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: item)
         XCTAssertEqual(XCTWaiter().wait(for: [closed], timeout: 5), .completed, "Menu closes after \(label)", file: file, line: line)
     }
 
+    // A lazy List cannot realize an off-screen row merely by waiting for it to
+    // exist. Start scrolling immediately; XCTest still synchronizes every query
+    // and gesture, and the final existence/hittability safety waits are unchanged.
+    // Callers returning to an earlier section can name the direction instead of
+    // spending 16 gestures searching toward the wrong end of the list first.
     func scrollToElement(
         _ element: XCUIElement,
         in app: XCUIApplication,
