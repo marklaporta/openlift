@@ -2117,11 +2117,13 @@ private struct AdaptiveExerciseSection: View {
                         try? modelContext.save()
                         onEntryUpdated(entry.isLocked)
                     } label: {
+                        // Kept within the default row height: a taller row pushes the
+                        // next exercise out of the lazy list's realized viewport.
                         Image(systemName: entry.isLocked ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 30))
+                            .font(.system(size: 24))
                             .foregroundStyle(entry.isLocked ? Theme.done : Color.secondary.opacity(0.55))
                             .contentTransition(.symbolEffect(.replace))
-                            .frame(width: 48, height: 44)
+                            .frame(width: 44, height: 30)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
