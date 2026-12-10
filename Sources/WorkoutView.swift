@@ -1288,7 +1288,7 @@ struct WorkoutView: View {
                             .foregroundStyle(.orange)
                         }
 
-                        let historyIndex = makeHistoryIndex()
+                        let historyIndex = makeHistoryIndex(excludingDraft: draftSession.id)
                         let profileSnapshots = ResistanceProfileService.snapshots(resistanceProfiles)
                         let draftEntries = draftEntriesByExercise(sessionId: draftSession.id)
                         ForEach(resolvedSlots(for: activeDay, sessionId: draftSession.id)) { resolved in
@@ -1479,7 +1479,7 @@ struct WorkoutView: View {
         let displayGroups = ClusterWorkoutDisplayGroup.make(
             selections: clusterSelections, sessionId: session.id, occurrences: clusterOccurrences
         )
-        let historyIndex = makeHistoryIndex()
+        let historyIndex = makeHistoryIndex(excludingDraft: session.id)
         let profileSnapshots = ResistanceProfileService.snapshots(resistanceProfiles)
         let draftEntries = draftEntriesByExercise(sessionId: session.id)
         ForEach(displayGroups) { group in
@@ -2153,7 +2153,7 @@ struct WorkoutView: View {
                 ($0, $0.exerciseId, nil)
             }
         }
-        let historyIndex = makeHistoryIndex()
+        let historyIndex = makeHistoryIndex(excludingDraft: session.id)
         for resolved in resolvedSlots {
             let slot = resolved.slot
             let progressionKey = resolved.progressionKey
@@ -2748,12 +2748,15 @@ struct WorkoutView: View {
         }
     }
 
-    private func makeHistoryIndex() -> ExerciseEffortHistoryIndex {
+    /// Every on-screen lookup excludes the draft itself, so its rows stay out
+    /// of the index and the workout body never observes the draft's edits.
+    private func makeHistoryIndex(excludingDraft draftSessionId: UUID) -> ExerciseEffortHistoryIndex {
         ExerciseEffortHistoryIndex(
             adaptiveSetEntries: adaptiveSetEntries,
             rotationSetEntries: setEntries,
             resistanceProfiles: resistanceProfiles,
-            exercises: exercises
+            exercises: exercises,
+            excludingSessionId: draftSessionId
         )
     }
 
@@ -3609,9 +3612,6 @@ private struct ExerciseSection: View {
                         "fixed.lock.\(exercise?.name ?? "unknown").\(entry.setIndex)"
                     )
                     .accessibilityLabel(entry.isLocked ? "Edit set \(entry.setIndex)" : "Complete set \(entry.setIndex)")
-                    .sensoryFeedback(trigger: entry.isLocked) { _, isLocked in
-                        isLocked ? .impact(weight: .medium) : .selection
-                    }
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
                     .disabled(!isExecutionEnabled)
@@ -3745,6 +3745,13 @@ private struct ExerciseSection: View {
             try WorkoutInputPersistence.toggleComplete(entry, profile: profile,
                 requiresProfile: requiresProfile, context: modelContext)
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            // Impact frame: confirm the lock the instant it saves, without
+            // adding the row's lock state to any view's dependencies.
+            if entry.isLocked {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            } else {
+                UISelectionFeedbackGenerator().selectionChanged()
+            }
             onEntryUpdated()
             return true
         } catch {

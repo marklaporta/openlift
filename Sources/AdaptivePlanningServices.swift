@@ -2487,10 +2487,13 @@ struct ExerciseEffortHistoryIndex {
         adaptiveSetEntries: [AdaptiveSetEntry],
         rotationSetEntries: [SetEntry],
         resistanceProfiles: [ExerciseResistanceProfile],
-        exercises: [Exercise]
+        exercises: [Exercise],
+        excludingSessionId: UUID? = nil
     ) {
         var rotation: [UUID: [RotationRow]] = [:]
-        for entry in rotationSetEntries where entry.isLocked {
+        // The session check runs first so an excluded draft's rows are never
+        // read beyond their session ID (lookups exclude that session anyway).
+        for entry in rotationSetEntries where entry.sessionId != excludingSessionId && entry.isLocked {
             let reps = entry.reps
             guard reps > 0 else { continue }
             rotation[entry.sessionId, default: []].append(RotationRow(
