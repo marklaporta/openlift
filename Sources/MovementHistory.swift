@@ -461,7 +461,7 @@ struct MovementHistoryDetailView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(movement.name).font(.title2.bold())
+                    Text(movement.name).font(.title2.bold()).fontDesign(.rounded)
                     Text("\(movement.workoutCount) workouts · \(movement.performances.reduce(0) { $0 + $1.sets.count }) sets")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }.padding(.vertical, 4)
@@ -470,7 +470,7 @@ struct MovementHistoryDetailView: View {
                         Text("All setups").tag(-1)
                         ForEach(movement.setups.indices, id: \.self) { index in Text(setupLabel(index)).tag(index) }
                     }.accessibilityIdentifier("history.setup")
-                    Text("Showing the latest setup first. Different progression tracks and resistance settings stay separate.")
+                    Text("Each setup is tracked separately. Latest first.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else if let profile = performances.first?.profile {
                     Text(profile.displayName).font(.subheadline).foregroundStyle(.secondary)
@@ -478,17 +478,17 @@ struct MovementHistoryDetailView: View {
                     Text("Resistance settings not recorded").font(.subheadline).foregroundStyle(.secondary)
                 }
             }
-            Section("Estimated 1RM · performance index") {
+            Section("Trend") {
                 if !indexPoints.isEmpty {
                     MovementPerformanceChart(points: indexPoints, averagePoints: allSetsPoints)
                 } else {
                     Text(movement.isGripper
                         ? "Gripper models are categorical. Compare the model and reps in your sets below."
-                        : "No comparable index yet. A recorded positive load, first set, and known resistance setup are needed; exact sets are below.")
+                        : "Not enough comparable sets for a trend yet. Your exact sets are below.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
             }
-            Section("Performances · newest first") {
+            Section("Sessions") {
                 ForEach(performances) { performance in
                     VStack(alignment: .leading, spacing: 9) {
                         HStack {

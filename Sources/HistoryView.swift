@@ -386,14 +386,27 @@ private struct SessionRowView: View {
     let exerciseCount: Int
 
     var body: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(session.finishedAt ?? session.createdAt, style: .date)
+        HStack(alignment: .center, spacing: 12) {
+            VStack(spacing: 0) {
+                Text(session.finishedAt ?? session.createdAt, format: .dateTime.month(.abbreviated))
+                    .font(.caption2.weight(.semibold))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Theme.accent)
+                Text(session.finishedAt ?? session.createdAt, format: .dateTime.day())
+                    .numericStyle(.title3.bold())
+            }
+            .frame(width: 44, height: 44)
+            .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(dayLabel)
                     .font(.headline)
+                    .lineLimit(2)
                 Text(cycleName)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Text(dayLabel)
+                    .lineLimit(1)
+                Text(session.finishedAt ?? session.createdAt, style: .date)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -401,6 +414,7 @@ private struct SessionRowView: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Text("\(exerciseCount) exercises")
                     .font(.caption)
+                    .foregroundStyle(.secondary)
                 if session.exportStatus != .success {
                     Text(session.exportStatus.displayName)
                         .font(.caption2)
@@ -419,18 +433,30 @@ private struct AdaptiveSessionRowView: View {
         // History is one chronological list, so the row has to say which kind of workout
         // this was. The section header used to carry that.
         let exerciseCount = plan?.complexes.reduce(0, { $0 + $1.exercises.count }) ?? 0
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(session.finishedAt ?? session.createdAt, style: .date)
-                    .font(.headline)
+        HStack(alignment: .center, spacing: 12) {
+            VStack(spacing: 0) {
+                Text(session.finishedAt ?? session.createdAt, format: .dateTime.month(.abbreviated))
+                    .font(.caption2.weight(.semibold))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Theme.accent)
+                Text(session.finishedAt ?? session.createdAt, format: .dateTime.day())
+                    .numericStyle(.title3.bold())
+            }
+            .frame(width: 44, height: 44)
+            .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous))
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
                 Text("Adaptive")
-                    .font(.subheadline)
+                    .font(.headline)
+                Text(session.finishedAt ?? session.createdAt, style: .date)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 4) {
                 Text("\(exerciseCount) exercise\(exerciseCount == 1 ? "" : "s")")
                     .font(.caption)
+                    .foregroundStyle(.secondary)
                 if session.exportStatus != .success {
                     Text(session.exportStatus.displayName)
                         .font(.caption2)
@@ -539,6 +565,7 @@ private struct AdaptiveSessionDetailView: View {
             }
         }
         .navigationTitle("Adaptive Session")
+        .navigationBarTitleDisplayMode(.inline)
         .alert("Resistance Profile Error", isPresented: Binding(
             get: { profileError != nil },
             set: { if !$0 { profileError = nil } }
@@ -781,6 +808,7 @@ private struct SessionDetailView: View {
             }
         }
         .navigationTitle("Session Detail")
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: Binding(
             get: { dateCorrection != nil },
             set: { if !$0 { dateCorrection = nil } }
@@ -1035,6 +1063,7 @@ private struct ExportedSessionDetailView: View {
             }
         }
         .navigationTitle("Session Detail")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

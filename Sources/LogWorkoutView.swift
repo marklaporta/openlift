@@ -107,9 +107,11 @@ struct LogWorkoutView: View {
 
                         ForEach($exerciseDraft.sets) { $set in
                             HStack {
-                                Text("S\(setNumber(for: set.id, in: exerciseDraft.id))")
-                                    .font(.caption.monospacedDigit())
-                                    .frame(width: 28, alignment: .leading)
+                                Text("\(setNumber(for: set.id, in: exerciseDraft.id))")
+                                    .numericStyle(.subheadline.weight(.bold))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 22, alignment: .leading)
+                                    .accessibilityLabel("Set \(setNumber(for: set.id, in: exerciseDraft.id))")
 
                                 if GripperLoadPresentation.applies(exerciseId: exerciseDraft.exerciseId, name: exercises.first(where: { $0.id == exerciseDraft.exerciseId })?.name) {
                                     Text("Model").font(.caption2).foregroundStyle(.secondary)
@@ -169,7 +171,9 @@ struct LogWorkoutView: View {
                                     removeSet(set.id, from: exerciseDraft.id)
                                 } label: {
                                     Image(systemName: "minus.circle")
-                                        .foregroundStyle(.red)
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 36, height: 36)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Remove set \(setNumber(for: set.id, in: exerciseDraft.id))")

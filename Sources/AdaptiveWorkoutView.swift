@@ -87,6 +87,7 @@ struct AdaptiveWorkoutView: View {
             }
             .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Workout")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()

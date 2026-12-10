@@ -101,8 +101,8 @@ struct AppleHealthSettingsView: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Finished sessions from the Workout tab are saved as Traditional Strength Training workouts. Each one runs from when you started (or your first completed set) to when you tapped Finish. Sessions logged afterwards in the Log tab aren't sent, because OpenLift doesn't know when they started or ended. OpenLift writes no calories, heart rate or other estimates.")
-                    Text("Turning this off stops new writes. Workouts already saved stay in Apple Health; you can delete them in the Health app under Sharing > Apps > OpenLift.")
+                    Text("Workouts you finish in the Workout tab are saved as Strength Training, from your first set to Finish. Log-tab entries aren't sent, and no calories or heart rate are written.")
+                    Text("Turning this off stops new writes. Saved workouts stay in Health; delete them under Sharing > Apps > OpenLift.")
                 }
             }
 
