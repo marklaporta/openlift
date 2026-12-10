@@ -143,11 +143,13 @@ final class AdaptiveWorkoutFlowUITests: OpenLiftUITestCase {
         // The reorder must land before the row is edited again; otherwise the
         // next tap can close a still-open menu instead of opening a new one.
         let flatTitle = app.staticTexts["Flat DB Press"].firstMatch
-        let curlTitle = app.staticTexts["Incline Curl"].firstMatch
+        // Chest is Incline Curl, Cable Fly, then the added Flat DB Press, so one
+        // move earlier puts it directly above Cable Fly.
+        let flyTitle = app.staticTexts["Cable Fly"].firstMatch
         let reordered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            flatTitle.exists && curlTitle.exists && flatTitle.frame.minY < curlTitle.frame.minY
+            flatTitle.exists && flyTitle.exists && flatTitle.frame.minY < flyTitle.frame.minY
         }, object: nil)
-        XCTAssertEqual(XCTWaiter().wait(for: [reordered], timeout: 5), .completed, "Flat DB Press moved above Incline Curl")
+        XCTAssertEqual(XCTWaiter().wait(for: [reordered], timeout: 5), .completed, "Flat DB Press moved above Cable Fly")
         let editMoved = app.descendants(matching: .any)["Edit Flat DB Press"].firstMatch
         scrollToElement(editMoved, in: app, toward: .top)
         editMoved.tap()
