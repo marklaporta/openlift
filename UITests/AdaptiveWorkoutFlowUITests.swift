@@ -146,6 +146,11 @@ final class AdaptiveWorkoutFlowUITests: OpenLiftUITestCase {
         // Chest is Incline Curl, Cable Fly, then the added Flat DB Press, so one
         // move earlier puts it directly above Cable Fly.
         let flyTitle = app.staticTexts["Cable Fly"].firstMatch
+        // The move lifts Flat DB Press above Cable Fly; with taller exercise
+        // blocks its title can scroll above the lazy List's realized rows.
+        for _ in 0..<2 where !flatTitle.exists {
+            app.swipeDown(velocity: .slow)
+        }
         let reordered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             flatTitle.exists && flyTitle.exists && flatTitle.frame.minY < flyTitle.frame.minY
         }, object: nil)
