@@ -49,6 +49,8 @@ struct ExerciseNotesControl: View {
             }
         }
         .buttonStyle(.plain)
+        // The Label's title would otherwise pull the row divider in past the chip.
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
         .accessibilityLabel("\(exercise.name) exercise note")
         .accessibilityValue(exercise.notes.isEmpty ? "No note" : exercise.notes)
         .accessibilityHint("Edit setup notes shared across all workouts")

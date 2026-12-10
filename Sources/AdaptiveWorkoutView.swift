@@ -237,7 +237,7 @@ struct AdaptiveWorkoutView: View {
                 Text("Today: \(target) muscle group\(target == 1 ? "" : "s")")
                 Spacer()
                 Button { updateTodayTarget(plan: plan, target: target - 1) } label: {
-                    Image(systemName: "minus")
+                    MinusGlyph()
                 }
                 .disabled(target <= 1)
                 .accessibilityLabel("Decrease today's muscle-group target")
@@ -2168,7 +2168,7 @@ private struct AdaptiveExerciseSection: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .accessibilityLabel("Edit \(title)")
-                Button(action: onRemoveSet) { Image(systemName: "minus") }
+                Button(action: onRemoveSet) { MinusGlyph() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                 Button(action: onAddSet) { Image(systemName: "plus") }
@@ -2227,4 +2227,16 @@ private func adaptiveDismissKeyboard() {
 #if canImport(UIKit)
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 #endif
+}
+
+/// A minus sized like the plus beside it: the bare glyph is short, so its
+/// bordered pill would otherwise render flatter than the neighbouring plus pill.
+private struct MinusGlyph: View {
+    var body: some View {
+        Image(systemName: "plus")
+            .hidden()
+            .overlay(Image(systemName: "minus"))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Remove")
+    }
 }
