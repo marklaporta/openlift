@@ -152,6 +152,13 @@ final class AdaptiveWorkoutFlowUITests: OpenLiftUITestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [reordered], timeout: 5), .completed, "Flat DB Press moved above Cable Fly")
         let editMoved = app.descendants(matching: .any)["Edit Flat DB Press"].firstMatch
         scrollToElement(editMoved, in: app, toward: .top)
+        // The move lifts the row under the navigation bar, where XCTest still
+        // calls it hittable but a tap lands on the bar. Bring it into the list.
+        let navigationBar = app.navigationBars["Workout"]
+        for _ in 0..<4 where editMoved.frame.minY <= navigationBar.frame.maxY {
+            app.swipeDown()
+        }
+        XCTAssertGreaterThan(editMoved.frame.minY, navigationBar.frame.maxY)
         editMoved.tap()
         tapMenuItem("Skip", in: app)
         let restoreAddedAfterFreeze = app.buttons["Restore Flat DB Press"].firstMatch
