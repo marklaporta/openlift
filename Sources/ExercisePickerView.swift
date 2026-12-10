@@ -45,12 +45,12 @@ enum ExercisePickerSections {
 
     /// Groups that hold at least one active exercise, alphabetically.
     static func groups(_ exercises: [Exercise]) -> [Group] {
-        let present = Set(exercises.filter(\.isActive).map { Group($0.primaryMuscle) })
+        let present = Set(pickable(exercises).map { Group($0.primaryMuscle) })
         return Group.allCases.filter(present.contains)
     }
 
     static func movements(_ exercises: [Exercise], in group: Group) -> [Movement] {
-        let rows = exercises.filter { $0.isActive && Group($0.primaryMuscle) == group }
+        let rows = pickable(exercises).filter { Group($0.primaryMuscle) == group }
         let byMovement = Dictionary(grouping: rows) { ExerciseDisplayName.movement($0.name).lowercased() }
         return byMovement.values
             .map { rows in
@@ -62,9 +62,13 @@ enum ExercisePickerSections {
 
     /// Flat search results across every group, by new or old name.
     static func search(_ exercises: [Exercise], query: String) -> [Exercise] {
-        ExerciseDisplayName.sorted(exercises.filter {
-            $0.isActive && ExerciseDisplayName.matches($0.name, query: query)
+        ExerciseDisplayName.sorted(pickable(exercises).filter {
+            ExerciseDisplayName.matches($0.name, query: query)
         })
+    }
+
+    static func pickable(_ exercises: [Exercise]) -> [Exercise] {
+        exercises.filter { $0.isActive && !ExerciseDisplayName.isHiddenFromPickers($0.name) }
     }
 }
 

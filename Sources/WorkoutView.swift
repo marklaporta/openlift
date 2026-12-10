@@ -4279,7 +4279,7 @@ struct ExerciseSwapSheet: View {
             )
         }
         return exercises
-            .filter { $0.isActive && $0.primaryMuscle == selectedMuscle }
+            .filter { $0.isActive && !ExerciseDisplayName.isHiddenFromPickers($0.name) && $0.primaryMuscle == selectedMuscle }
             .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
     }
 
