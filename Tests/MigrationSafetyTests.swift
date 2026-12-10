@@ -1499,7 +1499,22 @@ final class MigrationSafetyTests: XCTestCase {
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<AdaptiveMuscleVolumeAnchor>()), 0)
     }
 
+    /// Builds the fixture in a staging folder and snapshots it into place. The
+    /// staging container's SQLite connection can close (and checkpoint its WAL)
+    /// at any later moment, which would change a fixture built in place between
+    /// the before/after hashes. The snapshot is a single consolidated file that
+    /// nothing else has open.
     private func createUnversionedV1Fixture(at storeURL: URL) throws {
+        let staging = storeURL.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("staging-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        let stagingStore = staging.appendingPathComponent("default.store")
+        try autoreleasepool { try buildUnversionedV1Fixture(at: stagingStore) }
+        try StoreBackupService.snapshot(storeAt: stagingStore, into: storeURL)
+        XCTAssertTrue(StoreBackupService.isValidSnapshot(at: storeURL))
+    }
+
+    private func buildUnversionedV1Fixture(at storeURL: URL) throws {
         let schema = Schema(OpenLiftSchemaV1.models)
         XCTAssertEqual(schema.version, OpenLiftSchemaV1.versionIdentifier)
 
