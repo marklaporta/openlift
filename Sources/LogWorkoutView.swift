@@ -25,6 +25,12 @@ struct LogWorkoutDate: Equatable {
     }
 }
 
+private struct LastSessionLookupKey: Equatable {
+    let exerciseId: UUID
+    let sessionCount: Int
+    let setCount: Int
+}
+
 /// Display text for the most recent completed effort of one exercise.
 struct LogLastSessionSummary: Equatable {
     let title: String
@@ -387,7 +393,9 @@ struct LogWorkoutView: View {
         .accessibilityElement(children: .combine)
         .accessibilityHint("Shows earlier sessions for this exercise")
         .accessibilityIdentifier("log.lastSession")
-        .task(id: exerciseId) {
+        // Re-run when the exercise changes and whenever history grows, so a
+        // workout saved a moment ago is what "last session" shows.
+        .task(id: LastSessionLookupKey(exerciseId: exerciseId, sessionCount: sessions.count, setCount: setEntries.count)) {
             let name = exerciseName(for: exerciseId)
             latestEfforts[exerciseId] = LogLastSessionSummary.make(
                 effort: recentEfforts(exerciseId: exerciseId, exerciseName: name).first,

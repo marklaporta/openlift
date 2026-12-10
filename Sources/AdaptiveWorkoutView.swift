@@ -2066,9 +2066,9 @@ private struct AdaptiveExerciseSection: View {
                             ),
                             format: WeightFormatting.style
                         )
-                        .themeNumberField()
+                        .textFieldStyle(.roundedBorder)
                         .keyboardType(.decimalPad)
-                        .frame(minWidth: 82, maxWidth: .infinity)
+                        .frame(width: 82)
                         .disabled(entry.isLocked)
                         .focused($focusedField, equals: .weight(entry.id))
                         .accessibilityIdentifier("adaptive.weight.\(title).\(entry.setIndex)")
@@ -2089,9 +2089,9 @@ private struct AdaptiveExerciseSection: View {
                         ),
                         format: .number
                     )
-                    .themeNumberField()
+                    .textFieldStyle(.roundedBorder)
                     .keyboardType(.numberPad)
-                    .frame(width: 72)
+                    .frame(width: 56)
                     .disabled(entry.isLocked)
                     .focused($focusedField, equals: .reps(entry.id))
                     .accessibilityIdentifier("adaptive.reps.\(title).\(entry.setIndex)")
