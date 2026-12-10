@@ -196,6 +196,7 @@ struct LogWorkoutView: View {
                                     )
                                         .themeNumberField()
                                         .keyboardType(.decimalPad)
+                                        .multilineTextAlignment(.trailing)
                                         .frame(minWidth: 86)
                                         .focused($focusedField, equals: .weight(set.id))
 
@@ -221,6 +222,7 @@ struct LogWorkoutView: View {
                                 )
                                     .themeNumberField()
                                     .keyboardType(.numberPad)
+                                    .multilineTextAlignment(.trailing)
                                     .frame(minWidth: 62)
                                     .focused($focusedField, equals: .reps(set.id))
 

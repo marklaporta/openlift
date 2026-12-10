@@ -47,19 +47,14 @@ extension View {
             .foregroundStyle(.secondary)
     }
 
-    /// SwiftUI number entry that matches the workout tab's input wells.
+    /// SwiftUI number entry in the workout tab's numeral style. It keeps the
+    /// system bordered field and its alignment: a plain, centred field put the
+    /// cursor in front of an existing number when tapped and dropped focus.
     func themeNumberField() -> some View {
-        textFieldStyle(.plain)
-            .multilineTextAlignment(.center)
+        textFieldStyle(.roundedBorder)
             .font(.title3.weight(.semibold))
             .fontDesign(.rounded)
             .monospacedDigit()
-            .padding(.vertical, 8)
-            .padding(.horizontal, 6)
-            .background(
-                Color(uiColor: .tertiarySystemFill),
-                in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous)
-            )
     }
 
     /// Rounded numerals that do not shift width as digits change.
