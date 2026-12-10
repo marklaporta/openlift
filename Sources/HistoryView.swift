@@ -788,9 +788,10 @@ private struct SessionDetailView: View {
                     ForEach(group.sets) { set in
                         HStack {
                             Text("Set \(set.setIndex)")
+                                .foregroundStyle(.secondary)
                             Spacer()
                             Text(GripperLoadPresentation.set(set.weight, reps: set.reps, exerciseId: group.exercise.id, name: group.exercise.name, separator: "x"))
-                                .foregroundStyle(.secondary)
+                                .numericStyle(.body.weight(.medium))
                         }
                     }
                     if let rating = feedbackRating(for: group.exercise.id) {
@@ -1050,9 +1051,10 @@ private struct ExportedSessionDetailView: View {
                     ForEach(exercise.sets, id: \.set_index) { set in
                         HStack {
                             Text("Set \(set.set_index)")
+                                .foregroundStyle(.secondary)
                             Spacer()
                             Text(GripperLoadPresentation.set(set.weight, reps: set.reps, exerciseId: exercise.exercise_id.flatMap(UUID.init(uuidString:)), name: exercise.exercise_name, separator: "x"))
-                                .foregroundStyle(.secondary)
+                                .numericStyle(.body.weight(.medium))
                         }
                     }
                     if let raw = exercise.volume_feedback,

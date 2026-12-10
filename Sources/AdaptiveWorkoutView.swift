@@ -278,7 +278,7 @@ struct AdaptiveWorkoutView: View {
                             let previous = previousRows(plan: plan, exercise: exercise)
                             Text(
                                 previous.isEmpty
-                                    ? "No prior completed sets for prefill"
+                                    ? "No previous sets yet"
                                     : "Previous: \(formatRows(previous, exercise: exercise))"
                             )
                             .font(.caption2)
@@ -2066,7 +2066,7 @@ private struct AdaptiveExerciseSection: View {
                             ),
                             format: WeightFormatting.style
                         )
-                        .textFieldStyle(.roundedBorder)
+                        .themeNumberField()
                         .keyboardType(.decimalPad)
                         .frame(width: 82)
                         .disabled(entry.isLocked)
@@ -2089,7 +2089,7 @@ private struct AdaptiveExerciseSection: View {
                         ),
                         format: .number
                     )
-                    .textFieldStyle(.roundedBorder)
+                    .themeNumberField()
                     .keyboardType(.numberPad)
                     .frame(width: 56)
                     .disabled(entry.isLocked)

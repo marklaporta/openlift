@@ -118,9 +118,6 @@ struct LogWorkoutView: View {
                                     GripperModelPicker(value: Binding(get: { set.weight }, set: { value in applyWeightEdit(exerciseId: exerciseDraft.id, setId: set.id, newWeight: value) }))
                                         .accessibilityIdentifier("log.model.\(setNumber(for: set.id, in: exerciseDraft.id))")
                                 } else {
-                                    Text("W")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
                                     TextField(
                                         "Weight",
                                         value: Binding<Double?>(
@@ -135,17 +132,17 @@ struct LogWorkoutView: View {
                                         ),
                                         format: WeightFormatting.style
                                     )
-                                        .textFieldStyle(.roundedBorder)
+                                        .themeNumberField()
                                         .keyboardType(.decimalPad)
-                                        .multilineTextAlignment(.trailing)
                                         .frame(minWidth: 86)
                                         .focused($focusedField, equals: .weight(set.id))
 
                                 }
 
-                                Text("R")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                Image(systemName: "multiply")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                                    .accessibilityHidden(true)
                                 TextField(
                                     "Reps",
                                     value: Binding<Int?>(
@@ -160,9 +157,8 @@ struct LogWorkoutView: View {
                                     ),
                                     format: .number
                                 )
-                                    .textFieldStyle(.roundedBorder)
+                                    .themeNumberField()
                                     .keyboardType(.numberPad)
-                                    .multilineTextAlignment(.trailing)
                                     .frame(minWidth: 62)
                                     .focused($focusedField, equals: .reps(set.id))
 
@@ -248,6 +244,7 @@ struct LogWorkoutView: View {
             }
             .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Log Workout")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()

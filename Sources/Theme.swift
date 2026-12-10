@@ -47,6 +47,21 @@ extension View {
             .foregroundStyle(.secondary)
     }
 
+    /// SwiftUI number entry that matches the workout tab's input wells.
+    func themeNumberField() -> some View {
+        textFieldStyle(.plain)
+            .multilineTextAlignment(.center)
+            .font(.title3.weight(.semibold))
+            .fontDesign(.rounded)
+            .monospacedDigit()
+            .padding(.vertical, 8)
+            .padding(.horizontal, 6)
+            .background(
+                Color(uiColor: .tertiarySystemFill),
+                in: RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous)
+            )
+    }
+
     /// Rounded numerals that do not shift width as digits change.
     func numericStyle(_ font: Font) -> some View {
         self.font(font).fontDesign(.rounded).monospacedDigit()

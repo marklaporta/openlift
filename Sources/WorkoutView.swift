@@ -1608,7 +1608,7 @@ struct WorkoutView: View {
                     }
                 }
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 10, leading: 8, bottom: 2, trailing: 4))
+                .listRowInsets(EdgeInsets(top: 10, leading: 8, bottom: 2, trailing: 8))
                 .listRowSeparator(.hidden)
             }
             .listSectionSpacing(.compact)
