@@ -139,11 +139,19 @@ final class AdaptiveWorkoutFlowUITests: OpenLiftUITestCase {
         scrollToElement(editFrozen, in: app)
         XCTAssertTrue(app.staticTexts["Flat DB Press"].waitForExistence(timeout: 5))
         editFrozen.tap()
-        app.buttons["Move Earlier"].tap()
+        tapMenuItem("Move Earlier", in: app)
+        // The reorder must land before the row is edited again; otherwise the
+        // next tap can close a still-open menu instead of opening a new one.
+        let flatTitle = app.staticTexts["Flat DB Press"].firstMatch
+        let curlTitle = app.staticTexts["Incline Curl"].firstMatch
+        let reordered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            flatTitle.exists && curlTitle.exists && flatTitle.frame.minY < curlTitle.frame.minY
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [reordered], timeout: 5), .completed, "Flat DB Press moved above Incline Curl")
         let editMoved = app.descendants(matching: .any)["Edit Flat DB Press"].firstMatch
         scrollToElement(editMoved, in: app, toward: .top)
         editMoved.tap()
-        app.buttons["Skip"].tap()
+        tapMenuItem("Skip", in: app)
         let restoreAddedAfterFreeze = app.buttons["Restore Flat DB Press"].firstMatch
         scrollToElement(restoreAddedAfterFreeze, in: app)
         restoreAddedAfterFreeze.tap()
@@ -151,7 +159,7 @@ final class AdaptiveWorkoutFlowUITests: OpenLiftUITestCase {
         let editRestored = app.descendants(matching: .any)["Edit Flat DB Press"].firstMatch
         scrollToElement(editRestored, in: app)
         editRestored.tap()
-        app.buttons["Skip"].tap()
+        tapMenuItem("Skip", in: app)
 
         let finish = app.buttons["adaptive.finishWorkout"]
         scrollToElement(finish, in: app)

@@ -1,6 +1,7 @@
 import CryptoKit
 import CoreData
 import Foundation
+import SQLite3
 import SwiftData
 import XCTest
 @testable import OpenLift
@@ -1512,6 +1513,12 @@ final class MigrationSafetyTests: XCTestCase {
         try autoreleasepool { try buildUnversionedV1Fixture(at: stagingStore) }
         try StoreBackupService.snapshot(storeAt: stagingStore, into: storeURL)
         XCTAssertTrue(StoreBackupService.isValidSnapshot(at: storeURL))
+        // Put the snapshot in the WAL journal mode SwiftData uses, so merely
+        // opening it later does not rewrite the header.
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(storeURL.path, &handle), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(handle, "PRAGMA journal_mode=WAL", nil, nil, nil), SQLITE_OK)
+        sqlite3_close(handle)
     }
 
     private func buildUnversionedV1Fixture(at storeURL: URL) throws {
@@ -1991,6 +1998,8 @@ final class MigrationSafetyTests: XCTestCase {
         return try Dictionary(uniqueKeysWithValues: files.compactMap { fileURL in
             guard fileURL.lastPathComponent != "default.store-shm" else { return nil }
             let data = try Data(contentsOf: fileURL)
+            // Opening a WAL-mode store creates an empty WAL; it holds no data.
+            if fileURL.lastPathComponent == "default.store-wal", data.isEmpty { return nil }
             let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
             return (fileURL.lastPathComponent, digest)
         })

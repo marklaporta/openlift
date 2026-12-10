@@ -57,7 +57,9 @@ final class WorkoutInputUITests: OpenLiftUITestCase {
         reps.tap(); reps.typeText("13")
         app.buttons["fixed.keyboard.complete"].tap()
         XCTAssertEqual(reps.value as? String, "13")
-        XCTAssertFalse(reps.isEnabled)
+        // Completing locks the row after the edit is flushed; wait for it.
+        let locked = expectation(for: NSPredicate(format: "isEnabled == false"), evaluatedWith: reps)
+        XCTAssertEqual(XCTWaiter().wait(for: [locked], timeout: 5), .completed, "Completing the set locks its reps")
         app.buttons["fixed.lock.Flat DB Press.1"].tap()
         XCTAssertTrue(reps.isEnabled)
         reps.tap(); reps.typeText("15")
