@@ -1788,16 +1788,14 @@ struct WorkoutView: View {
                         .eyebrowStyle()
                         .accessibilityLabel(session == nil ? dateText : "\(dateText) · Draft session")
                     Text(muscles.isEmpty ? "Today's workout" : muscles)
-                        .font(.title2.bold())
+                        .font(.title3.bold())
                         .fontDesign(.rounded)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let session, !groups.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(groups) { group in
-                                heroChip(group: group, session: session)
-                            }
+                    HStack(spacing: 6) {
+                        ForEach(groups) { group in
+                            heroChip(group: group, session: session)
                         }
                     }
                 }
@@ -1835,14 +1833,17 @@ struct WorkoutView: View {
         return Button {
             scrollToCluster = String(group.anchor.dropFirst("cluster.".count))
         } label: {
-            HStack(spacing: 6) {
-                ProgressRing(fraction: fraction, isComplete: completed != nil, size: 20, lineWidth: 3)
+            HStack(spacing: 5) {
+                ProgressRing(fraction: fraction, isComplete: completed != nil, size: 18, lineWidth: 3)
                 Text(group.title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 8)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
         }
         .buttonStyle(.plain)
