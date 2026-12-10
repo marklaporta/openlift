@@ -4,12 +4,7 @@ final class GripperModelUITests: OpenLiftUITestCase {
     func testSelectGripperModelsAndSaveHistory() {
         let app = launchLegacyAdministrationApp()
         app.tabBars.buttons["Log"].tap()
-        let exercisePicker = app.buttons["log.exercisePicker"].firstMatch
-        XCTAssertTrue(exercisePicker.waitForExistence(timeout: 5))
-        exercisePicker.tap()
-        let gripper = app.buttons["Captain of Crush"].firstMatch
-        scrollToElement(gripper, in: app)
-        gripper.tap()
+        pickLogExercise("Captain of Crush", in: app)
         let picker = app.buttons["log.model.1"]
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
         XCTAssertFalse(app.textFields["Weight"].firstMatch.exists)

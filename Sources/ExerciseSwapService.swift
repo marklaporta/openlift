@@ -19,6 +19,6 @@ enum ExerciseSwapService {
                 $0.primaryMuscle == selectedMuscle &&
                 $0.id != currentExerciseId
             }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
     }
 }

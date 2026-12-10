@@ -56,20 +56,20 @@ final class AdaptiveWorkoutFlowUITests: OpenLiftUITestCase {
         XCTAssertTrue(app.navigationBars["Add Complex"].waitForExistence(timeout: 5))
         app.buttons["adaptive.buildComplex.biceps"].tap()
         XCTAssertTrue(app.navigationBars["Add Movement"].waitForExistence(timeout: 5))
-        let addedMovement = app.buttons["Incline Curl"].firstMatch
+        let addedMovement = app.buttons["Curl, Incline DB"].firstMatch
         XCTAssertTrue(addedMovement.waitForExistence(timeout: 5))
         addedMovement.tap()
-        XCTAssertTrue(app.staticTexts["Incline Curl"].waitForExistence(timeout: 5))
-        let moveAddedEarlier = app.buttons["Move Incline Curl earlier"].firstMatch
+        XCTAssertTrue(app.staticTexts["Curl, Incline DB"].waitForExistence(timeout: 5))
+        let moveAddedEarlier = app.buttons["Move Curl, Incline DB earlier"].firstMatch
         scrollToElement(moveAddedEarlier, in: app)
         moveAddedEarlier.tap()
-        let moveAddedLater = app.buttons["Move Incline Curl later"].firstMatch
+        let moveAddedLater = app.buttons["Move Curl, Incline DB later"].firstMatch
         XCTAssertTrue(moveAddedLater.waitForExistence(timeout: 5))
         moveAddedLater.tap()
-        let removeAdded = app.buttons["Remove Incline Curl"].firstMatch
+        let removeAdded = app.buttons["Remove Curl, Incline DB"].firstMatch
         scrollToElement(removeAdded, in: app)
         removeAdded.tap()
-        XCTAssertFalse(app.buttons["Remove Incline Curl"].exists)
+        XCTAssertFalse(app.buttons["Remove Curl, Incline DB"].exists)
 
         let proposedSwap = app.buttons.matching(
             NSPredicate(format: "label BEGINSWITH %@", "Substitute ")
@@ -83,10 +83,10 @@ final class AdaptiveWorkoutFlowUITests: OpenLiftUITestCase {
         let biceps = app.buttons["Biceps"].firstMatch
         XCTAssertTrue(biceps.waitForExistence(timeout: 5))
         biceps.tap()
-        let proposedReplacement = app.buttons["Incline Curl"].firstMatch
+        let proposedReplacement = app.buttons["Curl, Incline DB"].firstMatch
         XCTAssertTrue(proposedReplacement.waitForExistence(timeout: 5))
         proposedReplacement.tap()
-        XCTAssertTrue(app.staticTexts["Incline Curl"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Curl, Incline DB"].waitForExistence(timeout: 5))
         let useWorkout = app.buttons["adaptive.useWorkout"]
         scrollToElement(useWorkout, in: app)
         useWorkout.tap()
@@ -130,22 +130,22 @@ final class AdaptiveWorkoutFlowUITests: OpenLiftUITestCase {
         scrollToElement(addToFrozen, in: app, toward: .top)
         addToFrozen.tap()
         XCTAssertTrue(app.navigationBars["Add Movement"].waitForExistence(timeout: 5))
-        let addedAfterFreeze = app.buttons["Flat DB Press"].firstMatch
+        let addedAfterFreeze = app.buttons["Press, Flat DB"].firstMatch
         XCTAssertTrue(addedAfterFreeze.waitForExistence(timeout: 5))
         addedAfterFreeze.tap()
-        let editFrozen = app.descendants(matching: .any)["Edit Flat DB Press"].firstMatch
+        let editFrozen = app.descendants(matching: .any)["Edit Press, Flat DB"].firstMatch
         // Prior-effort context adds height; the appended movement may be outside
         // the lazy List's realized viewport until explicitly scrolled into view.
         scrollToElement(editFrozen, in: app)
-        XCTAssertTrue(app.staticTexts["Flat DB Press"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Press, Flat DB"].waitForExistence(timeout: 5))
         editFrozen.tap()
         tapMenuItem("Move Earlier", in: app)
         // The reorder must land before the row is edited again; otherwise the
         // next tap can close a still-open menu instead of opening a new one.
-        let flatTitle = app.staticTexts["Flat DB Press"].firstMatch
+        let flatTitle = app.staticTexts["Press, Flat DB"].firstMatch
         // Chest is Incline Curl, Cable Fly, then the added Flat DB Press, so one
         // move earlier puts it directly above Cable Fly.
-        let flyTitle = app.staticTexts["Cable Fly"].firstMatch
+        let flyTitle = app.staticTexts["Flye, Cable"].firstMatch
         // The move lifts Flat DB Press above Cable Fly; with taller exercise
         // blocks its title can scroll above the lazy List's realized rows.
         for _ in 0..<2 where !flatTitle.exists {
@@ -155,7 +155,7 @@ final class AdaptiveWorkoutFlowUITests: OpenLiftUITestCase {
             flatTitle.exists && flyTitle.exists && flatTitle.frame.minY < flyTitle.frame.minY
         }, object: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [reordered], timeout: 5), .completed, "Flat DB Press moved above Cable Fly")
-        let editMoved = app.descendants(matching: .any)["Edit Flat DB Press"].firstMatch
+        let editMoved = app.descendants(matching: .any)["Edit Press, Flat DB"].firstMatch
         scrollToElement(editMoved, in: app, toward: .top)
         // The move lifts the row under the navigation bar, where XCTest still
         // calls it hittable but a tap lands on the bar. Bring it into the list.
@@ -166,11 +166,11 @@ final class AdaptiveWorkoutFlowUITests: OpenLiftUITestCase {
         XCTAssertGreaterThan(editMoved.frame.minY, navigationBar.frame.maxY)
         editMoved.tap()
         tapMenuItem("Skip", in: app)
-        let restoreAddedAfterFreeze = app.buttons["Restore Flat DB Press"].firstMatch
+        let restoreAddedAfterFreeze = app.buttons["Restore Press, Flat DB"].firstMatch
         scrollToElement(restoreAddedAfterFreeze, in: app)
         restoreAddedAfterFreeze.tap()
-        XCTAssertTrue(app.staticTexts["Flat DB Press"].waitForExistence(timeout: 5))
-        let editRestored = app.descendants(matching: .any)["Edit Flat DB Press"].firstMatch
+        XCTAssertTrue(app.staticTexts["Press, Flat DB"].waitForExistence(timeout: 5))
+        let editRestored = app.descendants(matching: .any)["Edit Press, Flat DB"].firstMatch
         scrollToElement(editRestored, in: app)
         editRestored.tap()
         tapMenuItem("Skip", in: app)
@@ -210,7 +210,7 @@ final class AdaptiveWorkoutFlowUITests: OpenLiftUITestCase {
         XCTAssertTrue(historySearch.waitForExistence(timeout: 5))
         historySearch.tap()
         historySearch.typeText("Incline Curl")
-        XCTAssertTrue(app.staticTexts["Incline Curl"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Curl, Incline DB"].waitForExistence(timeout: 5))
         app.buttons["history.movement.Incline Curl"].tap()
         XCTAssertTrue(app.staticTexts["60 × 10"].waitForExistence(timeout: 5))
     }

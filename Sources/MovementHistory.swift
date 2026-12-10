@@ -156,7 +156,7 @@ enum MovementHistoryService {
     }
 
     private static func nameOrder(_ lhs: MovementHistory, _ rhs: MovementHistory) -> Bool {
-        let order = lhs.name.localizedStandardCompare(rhs.name)
+        let order = ExerciseDisplayName.label(lhs.name).localizedStandardCompare(ExerciseDisplayName.label(rhs.name))
         return order == .orderedSame ? lhs.id < rhs.id : order == .orderedAscending
     }
 
@@ -165,6 +165,7 @@ enum MovementHistoryService {
         let filtered = movements.filter { movement in
             terms.allSatisfy { term in movement.searchNames.contains {
                 $0.localizedStandardContains(term) || CompactExerciseName.expanded($0).localizedStandardContains(CompactExerciseName.expanded(term))
+                    || ExerciseDisplayName.label($0).localizedStandardContains(term)
             } }
         }
         return alphabetical ? filtered.sorted(by: nameOrder) : filtered
@@ -415,7 +416,7 @@ struct MovementHistoryRow: View {
     let movement: MovementHistory
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(movement.name).font(.headline)
+            Text(ExerciseDisplayName.label(movement.name)).font(.headline)
             if let latest = movement.performances.first {
                 Text(latest.sets.map { GripperLoadPresentation.set($0.weight, reps: $0.reps,
                     exerciseId: movement.exerciseID, name: movement.name) }.joined(separator: " · "))
@@ -461,7 +462,7 @@ struct MovementHistoryDetailView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(movement.name).font(.title2.bold()).fontDesign(.rounded)
+                    Text(ExerciseDisplayName.label(movement.name)).font(.title2.bold()).fontDesign(.rounded)
                     Text("\(movement.workoutCount) workouts · \(movement.performances.reduce(0) { $0 + $1.sets.count }) sets")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }.padding(.vertical, 4)

@@ -87,7 +87,9 @@ final class WorkoutInputUITests: OpenLiftUITestCase {
         XCTAssertEqual(weight.value as? String, "1..5", "Invalid input is not replaced by the old assumed weight")
         // This field can remain focused after an alert. Explicitly correct the
         // invalid text; type-to-replace on a fresh focus is tested separately.
-        weight.tap()
+        // Tap the trailing edge so the cursor sits after the last character:
+        // a centre tap on the taller set row can land between "1.." and "5".
+        weight.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
         let invalid = weight.value as? String ?? ""
         weight.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: invalid.count) + "50")
         app.buttons["fixed.keyboard.complete"].tap()

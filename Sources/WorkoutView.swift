@@ -1408,7 +1408,7 @@ struct WorkoutView: View {
                             Section("Completed Work Retained for This Workout") {
                                 ForEach(retained) { exercise in
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text(exercise.name)
+                                        Text(exercise.displayName)
                                             .font(.headline)
                                         ForEach(entries(
                                             for: exercise.id,
@@ -1589,7 +1589,7 @@ struct WorkoutView: View {
                         Text(
                             performed.isEmpty
                                 ? "Done · all sets skipped"
-                                : performed.map(\.exerciseName).joined(separator: " · ")
+                                : performed.map { ExerciseDisplayName.label($0.exerciseName) }.joined(separator: " · ")
                         )
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -1980,7 +1980,7 @@ struct WorkoutView: View {
                                     selection: next, sessionId: UUID(),
                                     preferences: clusterExercisePreferences, overrides: []
                                 )
-                                Text(slots.compactMap { item in exercises.first { $0.id == item.exerciseId }?.name }.joined(separator: " · "))
+                                Text(slots.compactMap { item in exercises.first { $0.id == item.exerciseId }?.displayName }.joined(separator: " · "))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -1995,7 +1995,7 @@ struct WorkoutView: View {
             }
         } else if let nextDay {
             let names = CycleOrdering.sortedSlots(nextDay.slots).compactMap { slot in
-                exercises.first(where: { $0.id == slot.exerciseId })?.name
+                exercises.first(where: { $0.id == slot.exerciseId })?.displayName
             }
             Section("Up next") {
                 VStack(alignment: .leading, spacing: 4) {
@@ -2013,7 +2013,7 @@ struct WorkoutView: View {
         Section("Completed Today") {
             ForEach(recaps) { recap in
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(recap.exerciseName)
+                    Text(ExerciseDisplayName.label(recap.exerciseName))
                         .font(.subheadline.weight(.semibold))
                     Text(completedSetSummary(recap.sets, exerciseId: recap.exerciseId, name: recap.exerciseName))
                         .numericStyle(.footnote)
@@ -3710,7 +3710,7 @@ private struct SkipContext: Identifiable {
     var title: String {
         switch scope {
         case .exercise:
-            return "Skip \(exerciseName) for Today?"
+            return "Skip \(ExerciseDisplayName.label(exerciseName)) for Today?"
         case .muscle:
             return "Skip \(slot.muscle.displayName) for Today?"
         }
@@ -3719,7 +3719,7 @@ private struct SkipContext: Identifiable {
     var message: String {
         switch scope {
         case .exercise:
-            return "This skips only \(exerciseName), not the entire \(slot.muscle.displayName) group, for this \(day.label) workout. Choose a reason."
+            return "This skips only \(ExerciseDisplayName.label(exerciseName)), not the entire \(slot.muscle.displayName) group, for this \(day.label) workout. Choose a reason."
         case .muscle:
             return "This skips the entire \(slot.muscle.displayName) group for this \(day.label) workout. Choose a reason."
         }
@@ -3733,7 +3733,7 @@ private enum PendingFixedMutation {
     var title: String {
         switch self {
         case .removeExercise(let day, _, _, let exerciseName):
-            return "Remove \(exerciseName) from future \(day.label) workouts?"
+            return "Remove \(ExerciseDisplayName.label(exerciseName)) from future \(day.label) workouts?"
         case .removeMuscle(let day, let muscle, _):
             return "Remove \(muscle.displayName) from future \(day.label) workouts?"
         }
@@ -3742,7 +3742,7 @@ private enum PendingFixedMutation {
     var message: String {
         switch self {
         case .removeExercise(let day, _, _, let exerciseName):
-            return "\(exerciseName) will be removed only from \(day.label). Completed history and the exercise catalog remain unchanged."
+            return "\(ExerciseDisplayName.label(exerciseName)) will be removed only from \(day.label). Completed history and the exercise catalog remain unchanged."
         case .removeMuscle(let day, let muscle, _):
             return "The \(muscle.displayName) block will be removed only from \(day.label). Completed history remains unchanged."
         }
@@ -3915,7 +3915,7 @@ private struct ExerciseSection: View {
     private var headerRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 4) {
-                Text(exercise?.name ?? "Unknown Exercise")
+                Text(exercise?.displayName ?? "Unknown Exercise")
                     .font(.headline)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -3931,7 +3931,7 @@ private struct ExerciseSection: View {
                     .accessibilityIdentifier(
                         swapAccessibilityID ?? "workout.swap.\(slot.position)"
                     )
-                    .accessibilityLabel("Swap \(exercise?.name ?? "exercise")")
+                    .accessibilityLabel("Swap \(exercise?.displayName ?? "exercise")")
                     .disabled(!isExecutionEnabled)
                 }
                 Button(action: onHistory) {
@@ -3940,7 +3940,7 @@ private struct ExerciseSection: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("\(exercise?.name ?? "Exercise") history")
+                .accessibilityLabel("\(exercise?.displayName ?? "Exercise") history")
 
                 if allowsProgramEdits || onResetToProgramDefault != nil {
                     Menu {
@@ -4221,7 +4221,7 @@ struct ExerciseHistorySheet: View {
                     }
                 }
             }
-            .navigationTitle("\(exerciseName) History")
+            .navigationTitle("\(ExerciseDisplayName.label(exerciseName)) History")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
@@ -4280,7 +4280,7 @@ struct ExerciseSwapSheet: View {
         }
         return exercises
             .filter { $0.isActive && $0.primaryMuscle == selectedMuscle }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
     }
 
     var body: some View {
@@ -4288,7 +4288,7 @@ struct ExerciseSwapSheet: View {
             List {
                 if let currentExercise {
                     Section("Current") {
-                        Text(currentExercise.name)
+                        Text(currentExercise.displayName)
                             .foregroundStyle(.secondary)
 
                         HStack {
@@ -4315,7 +4315,7 @@ struct ExerciseSwapSheet: View {
                     }
 
                     ForEach(candidates) { exercise in
-                        Button(exercise.name) {
+                        Button(exercise.displayName) {
                             onSelect(exercise)
                             dismiss()
                         }

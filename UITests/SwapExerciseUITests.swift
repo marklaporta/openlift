@@ -8,8 +8,8 @@ final class SwapExerciseUITests: OpenLiftUITestCase {
         app.tabBars.buttons["Workout"].tap()
         submitFixedReadiness(in: app)
 
-        scrollToElement(app.staticTexts["Flat DB Press"], in: app)
-        XCTAssertTrue(app.staticTexts["Flat DB Press"].waitForExistence(timeout: 5))
+        scrollToElement(app.staticTexts["Press, Flat DB"], in: app)
+        XCTAssertTrue(app.staticTexts["Press, Flat DB"].waitForExistence(timeout: 5))
 
         let swapButton = app.buttons["workout.swap.0"]
         XCTAssertTrue(swapButton.waitForExistence(timeout: 5))
@@ -25,11 +25,11 @@ final class SwapExerciseUITests: OpenLiftUITestCase {
         XCTAssertTrue(bicepsOption.waitForExistence(timeout: 5))
         bicepsOption.tap()
 
-        let replacement = app.buttons["Incline Curl"].firstMatch
+        let replacement = app.buttons["Curl, Incline DB"].firstMatch
         XCTAssertTrue(replacement.waitForExistence(timeout: 5))
         replacement.tap()
 
-        XCTAssertTrue(app.staticTexts["Incline Curl"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Curl, Incline DB"].waitForExistence(timeout: 5))
     }
 
     func testLogWorkoutCanCreateAndSelectNewExercise() throws {

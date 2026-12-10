@@ -116,7 +116,7 @@ struct LogWorkoutView: View {
     @State private var latestEfforts: [UUID: LogLastSessionSummary] = [:]
 
     private var sortedExercises: [Exercise] {
-        exercises.filter(\.isActive).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        ExerciseDisplayName.sorted(exercises.filter(\.isActive))
     }
 
     var body: some View {
@@ -136,21 +136,15 @@ struct LogWorkoutView: View {
 
                 ForEach($exerciseDrafts) { $exerciseDraft in
                     Section {
-                        Picker(
-                            "Exercise",
-                            selection: Binding(
-                                get: { exerciseDraft.exerciseId },
-                                set: { newExerciseId in
-                                    applyExerciseSelection(
-                                        draftId: exerciseDraft.id,
-                                        exerciseId: newExerciseId
-                                    )
-                                }
+                        ExercisePickerRow(
+                            title: "Exercise",
+                            exercises: sortedExercises,
+                            selectedId: exerciseDraft.exerciseId
+                        ) { newExerciseId in
+                            applyExerciseSelection(
+                                draftId: exerciseDraft.id,
+                                exerciseId: newExerciseId
                             )
-                        ) {
-                            ForEach(sortedExercises) { exercise in
-                                Text(exercise.name).tag(exercise.id)
-                            }
                         }
                         .accessibilityIdentifier("log.exercisePicker")
 
@@ -253,7 +247,7 @@ struct LogWorkoutView: View {
                         }
                     } header: {
                         HStack(spacing: 8) {
-                            Text(exerciseName(for: exerciseDraft.exerciseId))
+                            Text(ExerciseDisplayName.label(exerciseName(for: exerciseDraft.exerciseId)))
                             Spacer()
                             Button {
                                 let exerciseName = exerciseName(for: exerciseDraft.exerciseId)
@@ -267,7 +261,7 @@ struct LogWorkoutView: View {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
-                            .accessibilityLabel("Show \(exerciseName(for: exerciseDraft.exerciseId)) history")
+                            .accessibilityLabel("Show \(ExerciseDisplayName.label(exerciseName(for: exerciseDraft.exerciseId))) history")
                         }
                     }
                 }
@@ -398,7 +392,9 @@ struct LogWorkoutView: View {
     }
 
     private func addExercise() {
-        guard let exerciseId = sortedExercises.first?.id else { return }
+        // The default for a new row keeps its stored-name order.
+        guard let exerciseId = exercises.filter(\.isActive)
+            .min(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending })?.id else { return }
         exerciseDrafts.append(
             LogExerciseDraft(
                 exerciseId: exerciseId,

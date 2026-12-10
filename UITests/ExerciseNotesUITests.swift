@@ -22,10 +22,7 @@ final class ExerciseNotesUITests: OpenLiftUITestCase {
         XCTAssertEqual(note.value as? String, "Bench position: 3")
 
         app.tabBars.buttons["Log"].tap()
-        app.buttons["log.exercisePicker"].firstMatch.tap()
-        let selected = app.buttons["Flat DB Press"].firstMatch
-        scrollToElement(selected, in: app)
-        selected.tap()
+        pickLogExercise("Flat DB Press", in: app)
         XCTAssertTrue(note.waitForExistence(timeout: 5))
         XCTAssertEqual(note.value as? String, "Bench position: 3")
         note.tap()
