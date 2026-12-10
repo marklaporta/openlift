@@ -184,6 +184,14 @@ enum ExerciseDisplayName {
         "Chest-Supported Cable Row": "Row, CS Cable (2)"
     ]
 
+    /// Unused catalog rows Mark asked to drop from the pickers (Dec 10 2026).
+    /// Display-only: the row stays in the catalog and in any history.
+    private static let hiddenFromPickers: Set<String> = [CompactExerciseName.key("Cable Fly")]
+
+    static func isHiddenFromPickers(_ storedName: String) -> Bool {
+        hiddenFromPickers.contains(CompactExerciseName.key(storedName))
+    }
+
     private static let labels: [String: String] = Dictionary(uniqueKeysWithValues: [
         // Back
         ("Assisted Pull-Up", "Pull-Up, Assisted"),
@@ -236,7 +244,9 @@ enum ExerciseDisplayName {
         ("Romanian Deadlift", "Deadlift, Romanian"),
         ("Stiff-Leg Deadlift", "Deadlift, Stiff-Leg"),
         ("Rhino Harness SLDL", "Deadlift, Stiff-Leg Rhino Harness"),
-        ("Lying Leg Curl", "Leg Curl, Lying"),
+        // Mark confirmed "Leg Curl" is the lying (prone) curl he logs.
+        ("Leg Curl", "Leg Curl, Lying"),
+        ("Lying Leg Curl", "Leg Curl, Lying (2)"),
         ("Seated Leg Curl", "Leg Curl, Seated"),
         // Quads
         ("Bulgarian Split Squat", "Split Squat, Bulgarian"),

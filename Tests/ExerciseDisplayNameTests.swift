@@ -91,6 +91,7 @@ final class ExerciseDisplayNameTests: XCTestCase {
 
         let chest = ExercisePickerSections.movements(rows, in: .chest)
         XCTAssertEqual(chest.map(\.name), ["Flye", "Press", "Press-Flye"])
+        XCTAssertFalse(chest[0].exercises.contains { $0.name == "Cable Fly" }, "Unused Cable Fly is hidden from pickers")
         XCTAssertEqual(chest[1].exercises.map(\.name), ["Cambered Bar Bench Press", "Flat DB Press", "Incline DB Press", "Machine Chest Press"])
         XCTAssertNotNil(chest[2].single, "A one-variant movement is picked directly")
 
@@ -100,7 +101,7 @@ final class ExerciseDisplayNameTests: XCTestCase {
 
         let total = ExercisePickerSections.groups(rows).flatMap { ExercisePickerSections.movements(rows, in: $0) }
             .reduce(0) { $0 + $1.exercises.count }
-        XCTAssertEqual(total, phoneCatalog.count, "Every active exercise appears exactly once; inactive rows are hidden")
+        XCTAssertEqual(total, phoneCatalog.count - 1, "Every active exercise appears exactly once except the hidden Cable Fly")
     }
 
     func testSearchSpansGroups() {
@@ -109,6 +110,17 @@ final class ExerciseDisplayNameTests: XCTestCase {
             "Curl, Incline DB", "Flye, Incline Cable", "Flye, Incline DB",
             "Lateral Raise, Incline Side-Lying DB", "Press, Incline DB", "Press-Flye, Incline DB"
         ])
+    }
+
+    func testMarksAnswersLeaveStoredDataUntouched() {
+        XCTAssertEqual(ExerciseDisplayName.label("Leg Curl"), "Leg Curl, Lying")
+        XCTAssertEqual(ExerciseDisplayName.label("Lying Leg Curl"), "Leg Curl, Lying (2)")
+        XCTAssertEqual(ExerciseDisplayName.label("Cable Fly"), "Flye, Cable", "History still labels the hidden row")
+        let fly = exercise("Cable Fly"), press = exercise("Flat DB Press")
+        XCTAssertTrue(fly.isActive)
+        XCTAssertEqual(ExerciseSwapService.swapCandidates(exercises: [fly, press], selectedMuscle: .chest,
+                                                         currentExerciseId: UUID()).map(\.name), ["Flat DB Press"])
+        XCTAssertTrue(ExercisePickerSections.search([fly, press], query: "fly").isEmpty)
     }
 
     func testNewExerciseCannotReuseAnExistingLabel() {

@@ -16,6 +16,7 @@ enum ExerciseSwapService {
         exercises
             .filter {
                 $0.isActive &&
+                !ExerciseDisplayName.isHiddenFromPickers($0.name) &&
                 $0.primaryMuscle == selectedMuscle &&
                 $0.id != currentExerciseId
             }
