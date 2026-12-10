@@ -13,7 +13,7 @@ final class TrainingModeServiceTests: XCTestCase {
     func testModeRoundTripDoesNotMutateFixedCycleState() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV4.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
 
         let templateId = UUID()
         let cycle = ActiveCycleInstance(templateId: templateId, currentDayIndex: 3)

@@ -11,7 +11,7 @@ final class BootstrapDataServiceTests: XCTestCase {
     func testEnsureExerciseCatalogRepairsCanonicalExerciseCategory() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV4.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let reverseHyper = Exercise(
             name: "Reverse Hyper",
             primaryMuscle: .hamstrings,
@@ -30,7 +30,7 @@ final class BootstrapDataServiceTests: XCTestCase {
     func testEnsureExerciseCatalogMigratesOnlyMachineLatPulldownToCable() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV4.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let latPulldown = Exercise(
             name: "Lat Pulldown",
             primaryMuscle: .back,
@@ -373,7 +373,7 @@ final class BootstrapDataServiceTests: XCTestCase {
     func testPendingCompletedExportRetriesToVerifiedSuccessWithoutDuplicateWrite() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let exercise = Exercise(name: "Retry Row", primaryMuscle: .back, type: .compound, equipment: .cable)
         let session = Session(
             cycleInstanceId: UUID(),
@@ -459,7 +459,7 @@ final class BootstrapDataServiceTests: XCTestCase {
     func testTargetedFixedRetryReplacesEverySameSessionCopyWithResistanceProfile() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let exercise = Exercise(
             name: "Lat Pulldown",
             primaryMuscle: .back,
@@ -628,7 +628,7 @@ final class BootstrapDataServiceTests: XCTestCase {
         let payload = try XCTUnwrap(SessionExportService.decodeExportPayload(data: json))
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let cycle = ActiveCycleInstance(templateId: UUID(), currentDayIndex: 0)
         context.insert(cycle)
         try context.save()
@@ -930,7 +930,7 @@ final class BootstrapDataServiceTests: XCTestCase {
     func testWorkoutExportReconciliationCompletesPartialAdHocImportAndIsIdempotent() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let catalog = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)
         let inclinePress = try XCTUnwrap(catalog.first { $0.name == "Incline DB Press" })
         let sessionId = UUID(uuidString: "8DC5D239-F5FB-4E0F-B181-DF1F8EA5B52B")!
@@ -1020,7 +1020,7 @@ final class BootstrapDataServiceTests: XCTestCase {
     func testAdaptiveRolloutImportsWorkoutAndStartsReviewedAdaptiveProgramOnWorkoutDate() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let cycle = ActiveCycleInstance(templateId: UUID(), currentDayIndex: 2)
         context.insert(cycle)
         try context.save()
@@ -1636,7 +1636,7 @@ final class OpenLiftStateResolverTests: XCTestCase {
     func testPendingReadinessMirrorRetriesToUploaded() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let check = DailyReadinessCheck(
             localDateKey: "2026-07-21",
             timeZoneIdentifier: "America/Los_Angeles",
@@ -1691,7 +1691,7 @@ final class OpenLiftStateResolverTests: XCTestCase {
     func testReadinessEnqueueCommitsPendingBeforeCloudWriteCompletes() async throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let check = DailyReadinessCheck(
             localDateKey: "2026-07-21",
             timeZoneIdentifier: "America/Los_Angeles",

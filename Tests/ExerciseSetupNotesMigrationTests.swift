@@ -18,7 +18,7 @@ final class ExerciseSetupNotesMigrationTests: XCTestCase {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = try ModelContainer(for: schema, migrationPlan: OpenLiftSchemaMigrationPlan.self,
             configurations: [ModelConfiguration(schema: schema, url: store, cloudKitDatabase: .none)])
-        return ModelContext(container)
+        return ModelContext.forTest(container)
     }
 
     @MainActor

@@ -15,7 +15,7 @@ final class SideDeltExportHydrationTests: XCTestCase {
 
     private func fixture() throws -> Fixture {
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         _ = try BootstrapDataService.prepareClusteredProgramRollout(modelContext: context)
         let exercises = try context.fetch(FetchDescriptor<Exercise>())
         let cycle = try XCTUnwrap(try context.fetch(FetchDescriptor<ActiveCycleInstance>()).first)
@@ -132,7 +132,7 @@ final class SideDeltExportHydrationTests: XCTestCase {
         let encoded = try JSONEncoder().encode(exports)
         let roundTripped = try JSONDecoder().decode([SessionExportService.ExportPayload].self, from: encoded)
         let destination = OpenLiftModelContainerFactory.makeInMemory(schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let recovered = ModelContext(destination)
+        let recovered = ModelContext.forTest(destination)
         _ = try BootstrapDataService.prepareClusteredProgramRollout(modelContext: recovered)
         let cycle = try XCTUnwrap(try recovered.fetch(FetchDescriptor<ActiveCycleInstance>()).first)
         _ = try BootstrapDataService.reconcileWorkoutExports(roundTripped, cycle: cycle, modelContext: recovered)

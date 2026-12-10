@@ -10,7 +10,7 @@ final class WorkoutCompletionTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         context.autosaveEnabled = false
         return context
     }
@@ -49,7 +49,7 @@ final class WorkoutCompletionTests: XCTestCase {
         let finishedAt = Date(timeIntervalSince1970: 1_800_000_000)
         try WorkoutCompletionService.finishFixed(session: session, cycle: cycle, template: template, modelContext: context, now: finishedAt)
         try WorkoutCompletionService.finishFixed(session: session, cycle: cycle, template: template, modelContext: context, now: finishedAt.addingTimeInterval(60), save: { _ in XCTFail("Repeated completion must not save or advance") })
-        let readback = ModelContext(context.container)
+        let readback = ModelContext.forTest(context.container)
         let saved = try XCTUnwrap(readback.fetch(FetchDescriptor<Session>()).first)
         XCTAssertEqual(saved.status, .completed)
         XCTAssertEqual(saved.exportStatus, .pending)
@@ -68,14 +68,14 @@ final class WorkoutCompletionTests: XCTestCase {
         let configuration = ModelConfiguration(schema: schema, url: directory.appendingPathComponent("default.store"), cloudKitDatabase: .none)
         let sessionID: UUID = try autoreleasepool {
             let container = try ModelContainer(for: schema, configurations: [configuration])
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             context.autosaveEnabled = false
             let (session, cycle, template, _, _) = try fixedFixture(context)
             try WorkoutCompletionService.finishFixed(session: session, cycle: cycle, template: template, modelContext: context)
             return session.id
         }
         let reopened = try ModelContainer(for: schema, configurations: [configuration])
-        let readback = ModelContext(reopened)
+        let readback = ModelContext.forTest(reopened)
         let saved = try XCTUnwrap(readback.fetch(FetchDescriptor<Session>()).first { $0.id == sessionID })
         XCTAssertEqual(saved.status, .completed)
         XCTAssertEqual(saved.exportStatus, .pending)
@@ -90,14 +90,14 @@ final class WorkoutCompletionTests: XCTestCase {
         let (session, cycle, template, locked, _) = try fixedFixture(context)
         try WorkoutCompletionService.finishFixed(session: session, cycle: cycle, template: template, modelContext: context)
         let finishedAt = session.finishedAt
-        let deliveryContext = ModelContext(context.container)
+        let deliveryContext = ModelContext.forTest(context.container)
         let unavailable = SessionExportService.ExportEnvironment(
             containerIdentifier: nil, iCloudContainerURL: nil, localDocumentsURL: nil,
             coordinatedWrite: { _, _ in XCTFail("No destination should be written") },
             ubiquityMetadata: { _ in .init(isUbiquitousItem: false, isUploaded: false, isUploading: false, uploadingErrorDescription: nil) }
         )
         _ = try await SessionExportService.retryPendingCompletedSessionExportsAsync(modelContext: deliveryContext, environment: unavailable)
-        let afterFailure = ModelContext(context.container)
+        let afterFailure = ModelContext.forTest(context.container)
         XCTAssertEqual(try afterFailure.fetch(FetchDescriptor<Session>()).first?.status, .completed)
         XCTAssertEqual(try afterFailure.fetch(FetchDescriptor<Session>()).first?.exportStatus, .failed)
         XCTAssertEqual(try afterFailure.fetch(FetchDescriptor<ActiveCycleInstance>()).first?.currentDayIndex, 1)
@@ -114,7 +114,7 @@ final class WorkoutCompletionTests: XCTestCase {
         )
         _ = try await SessionExportService.retryPendingCompletedSessionExportsAsync(modelContext: deliveryContext, environment: local)
         _ = try await SessionExportService.retryPendingCompletedSessionExportsAsync(modelContext: deliveryContext, environment: local)
-        let readback = ModelContext(context.container)
+        let readback = ModelContext.forTest(context.container)
         XCTAssertEqual(try readback.fetch(FetchDescriptor<Session>()).first?.exportStatus, .success)
         XCTAssertEqual(try readback.fetch(FetchDescriptor<Session>()).first?.finishedAt, finishedAt)
         XCTAssertEqual(try readback.fetch(FetchDescriptor<ActiveCycleInstance>()).first?.currentDayIndex, 1)
@@ -157,7 +157,7 @@ final class WorkoutCompletionTests: XCTestCase {
             )
         }
         await fulfillment(of: [writerStarted], timeout: 5)
-        let correctionContext = ModelContext(context.container)
+        let correctionContext = ModelContext.forTest(context.container)
         let savedProfile = try XCTUnwrap(correctionContext.fetch(FetchDescriptor<ExerciseResistanceProfile>()).first)
         try ResistanceProfileService.update(
             savedProfile, to: .voltra(chainType: .inverseChains, chainPercent: 70, eccentricPercent: 30),
@@ -166,7 +166,7 @@ final class WorkoutCompletionTests: XCTestCase {
         releaseWriter.signal()
         let oldOutcome = try await delivery.value
         XCTAssertEqual(oldOutcome.status, .pending)
-        let pendingReadback = ModelContext(context.container)
+        let pendingReadback = ModelContext.forTest(context.container)
         XCTAssertEqual(try pendingReadback.fetch(FetchDescriptor<Session>()).first?.exportStatus, .pending)
         XCTAssertEqual(try pendingReadback.fetch(FetchDescriptor<ActiveCycleInstance>()).first?.currentDayIndex, 1)
         let freshEnvironment = SessionExportService.ExportEnvironment(
@@ -181,7 +181,7 @@ final class WorkoutCompletionTests: XCTestCase {
         let payload = try XCTUnwrap(SessionExportService.decodeExportPayload(data: Data(contentsOf: XCTUnwrap(freshOutcome.localMirrorURL))))
         XCTAssertEqual(payload.exercises.first?.resistance_profile?.chain_percent, 70)
         XCTAssertEqual(payload.exercises.first?.resistance_profile?.eccentric_percent, 30)
-        let readback = ModelContext(context.container)
+        let readback = ModelContext.forTest(context.container)
         XCTAssertEqual(try readback.fetch(FetchDescriptor<Session>()).first?.exportStatus, .success)
         XCTAssertEqual(try readback.fetch(FetchDescriptor<SetEntry>()).map(\.id), [locked.id])
         XCTAssertEqual(try readback.fetchCount(FetchDescriptor<ExportDiagnostic>()), 1)
@@ -231,7 +231,7 @@ final class WorkoutCompletionTests: XCTestCase {
         try FileManager.default.copyItem(at: source, to: scratch)
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = try ModelContainer(for: schema, migrationPlan: OpenLiftSchemaMigrationPlan.self, configurations: [ModelConfiguration(schema: schema, url: scratch, cloudKitDatabase: .none)])
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         context.autosaveEnabled = false
         let sessions = try context.fetch(FetchDescriptor<Session>())
         let history = sessions.filter { $0.status == .completed }
@@ -267,7 +267,7 @@ final class WorkoutCompletionTests: XCTestCase {
         XCTAssertEqual(states.filter { before[$0.id] != $0.positionIndex }.count, 1)
         try WorkoutCompletionService.finishFixed(session: session, cycle: cycle, template: template, modelContext: context)
         try WorkoutCompletionService.finishFixed(session: session, cycle: cycle, template: template, modelContext: context)
-        let retry = ModelContext(container)
+        let retry = ModelContext.forTest(container)
         let nowhere = SessionExportService.ExportEnvironment(containerIdentifier: nil, iCloudContainerURL: nil, localDocumentsURL: nil, coordinatedWrite: { _, _ in }, ubiquityMetadata: { _ in .init(isUbiquitousItem: false, isUploaded: false, isUploading: false, uploadingErrorDescription: nil) })
         // Retry only the new record: do not rewrite unrelated history even in this clone.
         let savedSession = try XCTUnwrap(retry.fetch(FetchDescriptor<Session>()).first { $0.id == session.id })

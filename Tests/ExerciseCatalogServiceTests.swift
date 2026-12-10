@@ -89,7 +89,7 @@ final class ExerciseCatalogServiceTests: XCTestCase {
     func testCompactBootstrapSeedsOnceAndTemplatesResolveOldNames() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let store = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let context = ModelContext(store)
+        let context = ModelContext.forTest(store)
         let existing = Exercise(name: "Dumbbell Preacher Curl", primaryMuscle: .biceps, type: .isolation, equipment: .dumbbell)
         context.insert(existing); try context.save()
         let first = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)

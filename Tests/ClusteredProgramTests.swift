@@ -15,7 +15,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let exercises = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)
         let template = try FixedCycleClusterProgramService.makeTemplate(exercises: exercises)
         let cycle = ActiveCycleInstance(templateId: template.id)
@@ -300,7 +300,7 @@ final class ClusteredProgramTests: XCTestCase {
     func testClusteredSwapMutationPersistsResetsAndRefusesLockedWork() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let exercises = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)
         let template = try FixedCycleClusterProgramService.makeTemplate(exercises: exercises)
         let cycle = ActiveCycleInstance(templateId: template.id)
@@ -444,7 +444,7 @@ final class ClusteredProgramTests: XCTestCase {
     func testPersistentClusterSwapRefusesCollisionWithFutureIndependentClusterDay() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let exercises = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)
         let template = try FixedCycleClusterProgramService.makeTemplate(exercises: exercises)
         let cycle = ActiveCycleInstance(templateId: template.id)
@@ -491,7 +491,7 @@ final class ClusteredProgramTests: XCTestCase {
     func testResetPersistentClusterSwapRefusesReintroducedFutureCollision() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let exercises = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)
         let template = try FixedCycleClusterProgramService.makeTemplate(exercises: exercises)
         let cycle = ActiveCycleInstance(templateId: template.id)
@@ -881,7 +881,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let existingFlye = Exercise(
             name: "Incline Press-Flye",
             primaryMuscle: .chest,
@@ -927,7 +927,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let partialPatchFlye = Exercise(
             name: "Incline DB Press-Flye",
             primaryMuscle: .chest,
@@ -1392,7 +1392,7 @@ final class ClusteredProgramTests: XCTestCase {
     func testClusterMetadataRoundTripsOccurrenceAndExplicitPointers() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let sourceContainer = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let sourceContext = ModelContext(sourceContainer)
+        let sourceContext = ModelContext.forTest(sourceContainer)
         let catalog = try BootstrapDataService.ensureExerciseCatalog(modelContext: sourceContext)
         let template = try FixedCycleClusterProgramService.makeTemplate(exercises: catalog)
         let cycle = ActiveCycleInstance(templateId: template.id)
@@ -1478,7 +1478,7 @@ final class ClusteredProgramTests: XCTestCase {
         XCTAssertEqual(metadata.cluster_exercise_overrides?.first?.session_id, session.id.uuidString)
 
         let destinationContainer = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let destinationContext = ModelContext(destinationContainer)
+        let destinationContext = ModelContext.forTest(destinationContainer)
         let destinationCatalog = try BootstrapDataService.ensureExerciseCatalog(modelContext: destinationContext)
         let destinationTemplate = try FixedCycleClusterProgramService.makeTemplate(exercises: destinationCatalog)
         destinationTemplate.id = template.id
@@ -1529,7 +1529,7 @@ final class ClusteredProgramTests: XCTestCase {
     func testRecoveryResetsInvalidPersistentClusterCollisionAndKeepsHistory() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let sourceContainer = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let sourceContext = ModelContext(sourceContainer)
+        let sourceContext = ModelContext.forTest(sourceContainer)
         let sourceCatalog = try BootstrapDataService.ensureExerciseCatalog(
             modelContext: sourceContext
         )
@@ -1606,7 +1606,7 @@ final class ClusteredProgramTests: XCTestCase {
         )
 
         let destinationContainer = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let destinationContext = ModelContext(destinationContainer)
+        let destinationContext = ModelContext.forTest(destinationContainer)
         let destinationCatalog = try BootstrapDataService.ensureExerciseCatalog(
             modelContext: destinationContext
         )
@@ -1682,7 +1682,7 @@ final class ClusteredProgramTests: XCTestCase {
     func testRecoveryIngestsOldCustomSwapDefinitionAfterNewerResetSnapshot() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let sourceContainer = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let sourceContext = ModelContext(sourceContainer)
+        let sourceContext = ModelContext.forTest(sourceContainer)
         let sourceCatalog = try BootstrapDataService.ensureExerciseCatalog(
             modelContext: sourceContext
         )
@@ -1814,7 +1814,7 @@ final class ClusteredProgramTests: XCTestCase {
         )
 
         let destinationContainer = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let destinationContext = ModelContext(destinationContainer)
+        let destinationContext = ModelContext.forTest(destinationContainer)
         let destinationCatalog = try BootstrapDataService.ensureExerciseCatalog(
             modelContext: destinationContext
         )
@@ -1938,7 +1938,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let catalog = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)
         let legacyExercise = try XCTUnwrap(catalog.first)
         let legacyTemplate = CycleTemplate(
@@ -1995,7 +1995,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let exercises = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)
         let template = try FixedCycleClusterProgramService.makeTemplate(exercises: exercises)
         let cycle = ActiveCycleInstance(templateId: template.id)
@@ -2084,7 +2084,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let catalog = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)
         let template = try FixedCycleClusterProgramService.makeTemplate(exercises: catalog)
         let cycle = ActiveCycleInstance(templateId: template.id)
@@ -2114,7 +2114,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         context.insert(
             ClusterRotationState(
                 cycleInstanceId: UUID(),
@@ -2141,7 +2141,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let template = CycleTemplate(name: "Legacy", days: [])
         let cycle = ActiveCycleInstance(templateId: template.id)
         let session = Session(cycleInstanceId: cycle.id, cycleDayIndex: 0)
@@ -2187,7 +2187,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let template = CycleTemplate(name: "Legacy", days: [])
         let cycle = ActiveCycleInstance(templateId: template.id)
         let session = Session(cycleInstanceId: cycle.id, cycleDayIndex: 0)
@@ -2231,7 +2231,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let template = CycleTemplate(name: "Legacy", days: [])
         let cycle = ActiveCycleInstance(templateId: template.id)
         let session = Session(cycleInstanceId: cycle.id, cycleDayIndex: 0)
@@ -2293,7 +2293,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let template = CycleTemplate(name: "Legacy", days: [])
         let cycle = ActiveCycleInstance(templateId: template.id)
         let session = Session(cycleInstanceId: cycle.id, cycleDayIndex: 0)
@@ -2333,7 +2333,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let session = AdaptiveWorkoutSession(generatedPlanId: UUID())
         let entry = AdaptiveSetEntry(
             adaptiveSessionId: session.id,
@@ -2375,7 +2375,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let template = CycleTemplate(name: "Legacy", days: [])
         let cycle = ActiveCycleInstance(templateId: template.id)
         let session = Session(cycleInstanceId: cycle.id, cycleDayIndex: 0)
@@ -2429,7 +2429,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let conflicting = CycleTemplate(
             name: FixedCycleClusterProgramService.templateName,
             days: [CycleDay(label: "Not the locked program", slots: [], position: 0)]
@@ -2498,7 +2498,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let catalog = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)
         let template = try FixedCycleClusterProgramService.makeTemplate(exercises: catalog)
         let cycle = ActiveCycleInstance(templateId: template.id)
@@ -2538,7 +2538,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let catalog = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)
         let template = try FixedCycleClusterProgramService.makeTemplate(exercises: catalog)
         let cycle = ActiveCycleInstance(templateId: template.id)
@@ -2575,7 +2575,7 @@ final class ClusteredProgramTests: XCTestCase {
             try context.fetch(FetchDescriptor<Session>()).allSatisfy { $0.id != sessionID }
         )
 
-        let verificationContext = ModelContext(container)
+        let verificationContext = ModelContext.forTest(container)
         XCTAssertEqual(
             try verificationContext.fetch(FetchDescriptor<ActiveCycleInstance>())
                 .first { $0.id == cycle.id }?.currentDayIndex,
@@ -2596,7 +2596,7 @@ final class ClusteredProgramTests: XCTestCase {
             let container = OpenLiftModelContainerFactory.makeInMemory(
                 schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
             )
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             let catalog = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)
             let template = try FixedCycleClusterProgramService.makeTemplate(exercises: catalog)
             let cycle = ActiveCycleInstance(templateId: template.id)
@@ -2646,7 +2646,7 @@ final class ClusteredProgramTests: XCTestCase {
             )
             XCTAssertTrue(try context.fetch(FetchDescriptor<ClusterRotationState>()).isEmpty)
 
-            let verificationContext = ModelContext(context.container)
+            let verificationContext = ModelContext.forTest(context.container)
             XCTAssertEqual(
                 try verificationContext.fetch(FetchDescriptor<ActiveCycleInstance>())
                     .first { $0.id == cycle.id }?.currentDayIndex,
@@ -2747,7 +2747,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let catalog = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)
         let oldTemplate = CycleTemplate(name: "Legacy Bootstrap Template", days: [])
         let replacementTemplate = try FixedCycleClusterProgramService.makeTemplate(
@@ -2810,7 +2810,7 @@ final class ClusteredProgramTests: XCTestCase {
         }
 
         XCTAssertFalse(context.hasChanges)
-        let verificationContext = ModelContext(container)
+        let verificationContext = ModelContext.forTest(container)
         XCTAssertEqual(
             try verificationContext.fetch(FetchDescriptor<ActiveCycleInstance>())
                 .first { $0.id == cycle.id }?.templateId,
@@ -2860,7 +2860,7 @@ final class ClusteredProgramTests: XCTestCase {
                 for: schema,
                 configurations: [writableConfiguration]
             )
-            let writableContext = ModelContext(writableContainer)
+            let writableContext = ModelContext.forTest(writableContainer)
             let catalog = try BootstrapDataService.ensureExerciseCatalog(
                 modelContext: writableContext
             )
@@ -2885,7 +2885,7 @@ final class ClusteredProgramTests: XCTestCase {
             configurations: [readOnlyConfiguration]
         )
 
-        let context = ModelContext(readOnlyContainer)
+        let context = ModelContext.forTest(readOnlyContainer)
         let cycle = try XCTUnwrap(
             try context.fetch(FetchDescriptor<ActiveCycleInstance>()).first { $0.id == cycleID }
         )
@@ -2913,7 +2913,7 @@ final class ClusteredProgramTests: XCTestCase {
         ))
         XCTAssertFalse(context.hasChanges)
 
-        let verificationContext = ModelContext(readOnlyContainer)
+        let verificationContext = ModelContext.forTest(readOnlyContainer)
         XCTAssertTrue(
             try verificationContext.fetch(FetchDescriptor<Session>()).allSatisfy {
                 $0.id != sessionID
@@ -2930,7 +2930,7 @@ final class ClusteredProgramTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let catalog = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)
         let template = try FixedCycleClusterProgramService.makeTemplate(exercises: catalog)
         let cycle = ActiveCycleInstance(templateId: template.id)
@@ -2986,7 +2986,7 @@ final class ClusteredProgramTests: XCTestCase {
 extension ClusteredProgramTests {
     private func revisionFixture() throws -> (ModelContainer, ModelContext, [Exercise], CycleTemplate, ActiveCycleInstance) {
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         _ = try BootstrapDataService.prepareClusteredProgramRollout(modelContext: context)
         let exercises = try context.fetch(FetchDescriptor<Exercise>())
         let template = try XCTUnwrap(try context.fetch(FetchDescriptor<CycleTemplate>()).first)
@@ -3127,7 +3127,7 @@ extension ClusteredProgramTests {
         XCTAssertEqual(exports.first { $0.session_id == session.id.uuidString }?.fixed_cycle?.program_version, 2)
         XCTAssertEqual(exports.first { $0.session_id != session.id.uuidString }?.fixed_cycle?.program_version, 1)
         let destination = OpenLiftModelContainerFactory.makeInMemory(schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let recovered = ModelContext(destination)
+        let recovered = ModelContext.forTest(destination)
         _ = try BootstrapDataService.prepareClusteredProgramRollout(modelContext: recovered)
         let destinationCycle = try XCTUnwrap(try recovered.fetch(FetchDescriptor<ActiveCycleInstance>()).first)
         _ = try BootstrapDataService.reconcileWorkoutExports(exports, cycle: destinationCycle, modelContext: recovered)
@@ -3238,7 +3238,7 @@ extension ClusteredProgramTests {
 extension ClusteredProgramTests {
     func testOldSafetyBarOverlayAliasHydratesIntoOneCatalogIdentity() throws {
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         _ = try BootstrapDataService.prepareClusteredProgramRollout(modelContext: context)
         let template = try XCTUnwrap(try context.fetch(FetchDescriptor<CycleTemplate>()).first)
         let cycle = try XCTUnwrap(try context.fetch(FetchDescriptor<ActiveCycleInstance>()).first)

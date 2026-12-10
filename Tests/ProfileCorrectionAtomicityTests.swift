@@ -31,7 +31,7 @@ final class ProfileCorrectionAtomicityTests: XCTestCase {
         let corrected = ResistanceProfileValue.voltra(chainType: .inverseChains,
                                                       chainPounds: 35, eccentricPounds: 12.5)
         try autoreleasepool {
-            let context = ModelContext(try container())
+            let context = ModelContext.forTest(try container())
             context.insert(Session(id: sessionID, cycleInstanceId: cycleID, cycleDayIndex: 0,
                 finishedAt: Date(timeIntervalSince1970: 1000), status: .completed, exportStatus: .success))
             context.insert(Exercise(id: exerciseID, name: "Original name", primaryMuscle: .back,
@@ -66,7 +66,7 @@ final class ProfileCorrectionAtomicityTests: XCTestCase {
         XCTAssertEqual(sqlite3_close(database), SQLITE_OK)
 
         let modelContainer = try container()
-        let context = ModelContext(modelContainer)
+        let context = ModelContext.forTest(modelContainer)
         let session = try XCTUnwrap(context.fetch(FetchDescriptor<Session>()).first)
         let exercise = try XCTUnwrap(context.fetch(FetchDescriptor<Exercise>()).first)
         let row = try XCTUnwrap(context.fetch(FetchDescriptor<SetEntry>()).first)
@@ -95,12 +95,12 @@ final class ProfileCorrectionAtomicityTests: XCTestCase {
         XCTAssertEqual(session.exportStatus, .success)
         XCTAssertEqual(exercise.name, "Unrelated pending edit")
         XCTAssertTrue(context.hasChanges)
-        let persistedBeforeSave = ModelContext(modelContainer)
+        let persistedBeforeSave = ModelContext.forTest(modelContainer)
         XCTAssertEqual(try persistedBeforeSave.fetch(FetchDescriptor<Exercise>()).first?.name,
                        "Original name")
         // Persisting unrelated work afterwards must not also persist a rejected correction.
         try context.save()
-        let reopened = ModelContext(modelContainer)
+        let reopened = ModelContext.forTest(modelContainer)
         XCTAssertEqual(try reopened.fetch(FetchDescriptor<ClusterOccurrenceRecord>())
             .first { $0.clusterID == "cluster-1" }?.exerciseSnapshots, beforeSnapshot)
         XCTAssertEqual(ResistanceProfileService.value(

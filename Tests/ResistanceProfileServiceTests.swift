@@ -1352,7 +1352,7 @@ final class ResistanceProfileServiceTests: XCTestCase {
     private func makeContext() -> (ModelContext, ModelContainer) {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        return (ModelContext(container), container)
+        return (ModelContext.forTest(container), container)
     }
 
     private func completedSession(cycleId: UUID, finishedAt: Date) -> Session {

@@ -87,7 +87,7 @@ final class RevisionBackupGateTests: XCTestCase {
         let container = try ModelContainer(for: schema, migrationPlan: OpenLiftSchemaMigrationPlan.self,
             configurations: [ModelConfiguration("RevisionBackupGate", schema: schema,
                 url: root.appendingPathComponent("default.store"), cloudKitDatabase: .none)])
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let prepared = try revision.prepare(context)
         let cycle = try XCTUnwrap(try context.fetch(FetchDescriptor<ActiveCycleInstance>()).first)
         let exercise = try XCTUnwrap(try context.fetch(FetchDescriptor<Exercise>()).first)
@@ -133,7 +133,7 @@ final class RevisionBackupGateTests: XCTestCase {
             let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
             let inspectionContainer = try ModelContainer(for: schema, migrationPlan: OpenLiftSchemaMigrationPlan.self,
                 configurations: [ModelConfiguration("Inspection", schema: schema, url: inspection, cloudKitDatabase: .none)])
-            let saved = ModelContext(inspectionContainer)
+            let saved = ModelContext.forTest(inspectionContainer)
             XCTAssertEqual(Set(try saved.fetch(FetchDescriptor<Session>()).map(\.id)), [earlierID, latestID], revision.name)
             XCTAssertEqual(try saved.fetch(FetchDescriptor<SetEntry>()).map(\.reps).sorted(), [10, 14], revision.name)
             XCTAssertEqual(try saved.fetch(FetchDescriptor<ActiveCycleInstance>()).first?.templateId, f.templateID, revision.name)

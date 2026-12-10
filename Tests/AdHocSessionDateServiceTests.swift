@@ -12,7 +12,7 @@ final class AdHocSessionDateServiceTests: XCTestCase {
 
     private func makeContext() -> ModelContext {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
-        return ModelContext(OpenLiftModelContainerFactory.makeInMemory(schema: schema))
+        return ModelContext.forTest(OpenLiftModelContainerFactory.makeInMemory(schema: schema))
     }
 
     private func makeEnvironment() throws -> (SessionExportService.ExportEnvironment, URL) {

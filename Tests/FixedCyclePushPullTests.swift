@@ -132,7 +132,7 @@ final class FixedCyclePushPullTests: XCTestCase {
                     )
                 ]
             )
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             let exercises = try BootstrapDataService.ensureExerciseCatalog(modelContext: context)
             let oldTemplate = try BootstrapDataService.defaultStarterTemplate(exercises: exercises)
             context.insert(oldTemplate)
@@ -166,7 +166,7 @@ final class FixedCyclePushPullTests: XCTestCase {
                 )
             ]
         )
-        let reopenedContext = ModelContext(reopened)
+        let reopenedContext = ModelContext.forTest(reopened)
         let cycle = try XCTUnwrap(
             try reopenedContext.fetch(FetchDescriptor<ActiveCycleInstance>())
                 .first { $0.id == rolloutCycleId }
@@ -2023,7 +2023,7 @@ final class FixedCyclePushPullTests: XCTestCase {
     private func makeContext() -> (ModelContainer, ModelContext) {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        return (container, ModelContext(container))
+        return (container, ModelContext.forTest(container))
     }
 
     private var utcCalendar: Calendar {

@@ -18,7 +18,7 @@ final class SyncedArmsTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SyncedArms-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let store = try container(at: root.appendingPathComponent("default.store"))
-        let context = ModelContext(store)
+        let context = ModelContext.forTest(store)
         _ = try BootstrapDataService.prepareClusteredProgramRollout(modelContext: context)
         _ = try BootstrapDataService.prepareSeptember2026ClusterRevision(modelContext: context, backupConfirmed: true)
         _ = try BootstrapDataService.prepareSeatedShrugClusterRevision(modelContext: context, backupConfirmed: true)
@@ -160,7 +160,7 @@ final class SyncedArmsTests: XCTestCase {
         XCTAssertFalse(try BootstrapDataService.applySyncedArmsRevisionWithFreshBackup(modelContext: context, snapshot: { _, _ in XCTFail("Repeated backup") }).revision.didApply)
         XCTAssertEqual(try databaseRows(at: url), after)
         let reopened = try container(at: url)
-        let cold = ModelContext(reopened)
+        let cold = ModelContext.forTest(reopened)
         _ = try BootstrapDataService.ensureExerciseCatalog(modelContext: cold)
         _ = try BootstrapDataService.reconcileWorkoutExports([], cycle: active(cold).1, modelContext: cold)
         try projection(cold)
@@ -442,7 +442,7 @@ final class SyncedArmsTests: XCTestCase {
         XCTAssertTrue(try context.fetch(FetchDescriptor<ClusterExercisePreference>()).filter { $0.programVersionID == Program.syncedArmsVersionID }.isEmpty,
             "Same-store recovery must not create redundant resettable overlays")
         let recoveredStore = OpenLiftModelContainerFactory.makeInMemory(schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let recovered = ModelContext(recoveredStore)
+        let recovered = ModelContext.forTest(recoveredStore)
         _ = try BootstrapDataService.prepareClusteredProgramRollout(modelContext: recovered)
         let destination = try active(recovered).1
         _ = try BootstrapDataService.reconcileWorkoutExports([payload], cycle: destination, modelContext: recovered)

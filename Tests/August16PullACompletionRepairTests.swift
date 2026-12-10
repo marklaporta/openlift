@@ -85,7 +85,7 @@ final class August16PullACompletionRepairTests: XCTestCase {
 
     func testRepairIdentifiesStoresWithoutTargetSession() throws {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
-        let context = ModelContext(OpenLiftModelContainerFactory.makeInMemory(schema: schema))
+        let context = ModelContext.forTest(OpenLiftModelContainerFactory.makeInMemory(schema: schema))
 
         XCTAssertThrowsError(
             try BootstrapDataService.repairAugust16PullACompletionDate(modelContext: context)
@@ -105,7 +105,7 @@ final class August16PullACompletionRepairTests: XCTestCase {
     ) {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let template = CycleTemplate(
             id: BootstrapDataService.august16PullATemplateId,
             name: BootstrapDataService.pushPullABTemplateName,

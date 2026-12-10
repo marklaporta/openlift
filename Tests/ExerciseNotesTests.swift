@@ -18,7 +18,7 @@ final class ExerciseNotesTests: XCTestCase {
         let note = "Pin hole: 12 · visible number: 14\nStraps ready"
         try autoreleasepool {
             let container = try openStore()
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             let exercise = Exercise(id: exerciseID, name: "SLDL", primaryMuscle: .hamstrings,
                 type: .compound, equipment: .barbell)
             let other = Exercise(name: "Squat", primaryMuscle: .quads,
@@ -29,7 +29,7 @@ final class ExerciseNotesTests: XCTestCase {
         }
         try autoreleasepool {
             let container = try openStore()
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             let exercises = try context.fetch(FetchDescriptor<Exercise>())
             let exercise = try XCTUnwrap(exercises.first { $0.id == exerciseID })
             XCTAssertEqual(exercise.notes, note)
@@ -39,14 +39,14 @@ final class ExerciseNotesTests: XCTestCase {
         }
         try autoreleasepool {
             let container = try openStore()
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             let exercise = try XCTUnwrap(context.fetch(FetchDescriptor<Exercise>()).first { $0.id == exerciseID })
             XCTAssertEqual(exercise.name, "Stiff-Leg Deadlift")
             XCTAssertEqual(exercise.notes, "Pin hole: 13 · visible number: 15")
             try ExerciseNotesService.save(" \n ", for: exercise, modelContext: context)
         }
         let container = try openStore()
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let exercise = try XCTUnwrap(context.fetch(FetchDescriptor<Exercise>()).first { $0.id == exerciseID })
         XCTAssertEqual(exercise.notes, "")
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Session>()), 0)

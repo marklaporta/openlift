@@ -18,7 +18,7 @@ final class BalancedRotationTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("BalancedRotation-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let store = try container(at: root.appendingPathComponent("default.store"))
-        let context = ModelContext(store)
+        let context = ModelContext.forTest(store)
         _ = try BootstrapDataService.prepareClusteredProgramRollout(modelContext: context)
         _ = try BootstrapDataService.prepareSeptember2026ClusterRevision(modelContext: context, backupConfirmed: true)
         _ = try BootstrapDataService.prepareSeatedShrugClusterRevision(modelContext: context, backupConfirmed: true)
@@ -159,7 +159,7 @@ final class BalancedRotationTests: XCTestCase {
         } else { retainedExports = [] }
         _ = try BootstrapDataService.reconcileWorkoutExports(retainedExports, cycle: cycle, modelContext: context)
         let reopened = try container(at: url)
-        let cold = ModelContext(reopened)
+        let cold = ModelContext.forTest(reopened)
         XCTAssertEqual(try active(cold).0.id, template.id)
         XCTAssertEqual(try resolved(cold, cluster: .cluster2, step: 25).map(\.exerciseId), next.map(\.exerciseId))
         let coldRows = try databaseRows(at: url)
@@ -297,7 +297,7 @@ final class BalancedRotationTests: XCTestCase {
         XCTAssertTrue(try context.fetch(FetchDescriptor<ClusterExercisePreference>()).filter { $0.programVersionID == Program.balancedVersionID }.isEmpty,
             "Same-store recovery must not create redundant resettable overlays")
         let recoveredStore = OpenLiftModelContainerFactory.makeInMemory(schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let recovered = ModelContext(recoveredStore)
+        let recovered = ModelContext.forTest(recoveredStore)
         _ = try BootstrapDataService.prepareClusteredProgramRollout(modelContext: recovered)
         let destination = try active(recovered).1
         _ = try BootstrapDataService.reconcileWorkoutExports([payload], cycle: destination, modelContext: recovered)

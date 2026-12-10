@@ -24,7 +24,7 @@ final class ExportIntegrityTests: XCTestCase {
                                                 liveAlreadyCorrected: Bool = false) throws {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let exercise = Exercise(name: "Corrected Row", primaryMuscle: .back,
                                 type: .compound, equipment: .cable)
         let cycle = ActiveCycleInstance(templateId: UUID())
@@ -105,7 +105,7 @@ final class ExportIntegrityTests: XCTestCase {
         XCTAssertEqual(payload.exercises.first?.resistance_profile?.value, corrected)
         XCTAssertEqual(payload.fixed_cycle?.cluster_occurrences?.first?.exercises.first?
             .resistance_profile?.value, corrected)
-        let reopened = ModelContext(container)
+        let reopened = ModelContext.forTest(container)
         XCTAssertEqual(try reopened.fetch(FetchDescriptor<ClusterOccurrenceRecord>()).first?
             .exerciseSnapshots.first?.resistanceProfile, corrected)
     }
@@ -140,7 +140,7 @@ final class ExportIntegrityTests: XCTestCase {
     func testRejectedAdaptiveHydrationLeavesNoPartialReadinessOrCatalogAndCanRetry() throws {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let valid = adaptivePayload()
         var object = try XCTUnwrap(JSONSerialization.jsonObject(
             with: AdaptiveExportService.encode(valid)) as? [String: Any])
@@ -171,7 +171,7 @@ final class ExportIntegrityTests: XCTestCase {
     func testAdaptiveHydrationRejectsInvalidSetIdentityWithoutLosingRowsOnRetry() throws {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let valid = adaptivePayload()
         let validSetId = valid.plan.complexes[0].exercises[0].sets[0].set_entry_id
         let json = try XCTUnwrap(String(data: AdaptiveExportService.encode(valid), encoding: .utf8))
@@ -188,7 +188,7 @@ final class ExportIntegrityTests: XCTestCase {
     func testAdaptiveHydrationDoesNotCommitOrDiscardUnrelatedPendingEdits() throws {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let pending = Exercise(name: "Unrelated draft", primaryMuscle: .chest,
                                type: .compound, equipment: .dumbbell)
         context.insert(pending)

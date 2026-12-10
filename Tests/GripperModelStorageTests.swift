@@ -14,7 +14,7 @@ final class GripperModelStorageTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let url = root.appendingPathComponent("default.store")
-        let store = try open(url), context = ModelContext(store)
+        let store = try open(url), context = ModelContext.forTest(store)
         let id = UUID(), session = UUID()
         context.insert(Exercise(id: id, name: "CoC Gripper", primaryMuscle: .forearms, type: .isolation, equipment: .machine))
         for (index, value) in [1.0, 2, 3, 1.01].enumerated() {
@@ -26,7 +26,7 @@ final class GripperModelStorageTests: XCTestCase {
             setIndex: 1, weight: 3, reps: 6, isLocked: true)
         context.insert(adaptive)
         try context.save()
-        let reopened = ModelContext(try open(url))
+        let reopened = ModelContext.forTest(try open(url))
         let rows = try reopened.fetch(FetchDescriptor<SetEntry>()).sorted { $0.setIndex < $1.setIndex }
         XCTAssertEqual(rows.map(\.gripperModel), ["G", "T", "1", nil])
         XCTAssertEqual(rows.map(\.numericWeight), [0, 0, 0, 1.01])
@@ -47,7 +47,7 @@ final class GripperModelStorageTests: XCTestCase {
     func testLegacyUnknownValuesAndAdaptiveRowsArePreserved() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let store = try open(root.appendingPathComponent("default.store")), context = ModelContext(store)
+        let store = try open(root.appendingPathComponent("default.store")), context = ModelContext.forTest(store)
         for (index, value) in [1.0, 2, 3, 1.01, 0, 5].enumerated() {
             let row = AdaptiveSetEntry(adaptiveSessionId: UUID(), occurrenceId: UUID(), exerciseId: GripperLoadPresentation.exerciseId, setIndex: index + 1, weight: value, reps: 10)
             row.gripperModel = nil; row.numericWeight = value // fixture reproduces legacy storage
@@ -85,7 +85,7 @@ final class GripperModelStorageTests: XCTestCase {
         let fallback = Data(#"{"date":"2026-09-17T12:00:00Z","exercises":[{"name":"CoC Gripper","sets":[{"weight":1,"reps":12,"gripper_model":"1","load_encoding":"coc_model_identity_v2"}]}]}"#.utf8)
         XCTAssertNil(SessionExportService.decodeExportPayload(data: fallback))
         let store = OpenLiftModelContainerFactory.makeInMemory(schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let context = ModelContext(store)
+        let context = ModelContext.forTest(store)
         _ = try BootstrapDataService.prepareClusteredProgramRollout(modelContext: context)
         let cycle = try XCTUnwrap(try context.fetch(FetchDescriptor<ActiveCycleInstance>()).first)
         let exercise = try XCTUnwrap(try context.fetch(FetchDescriptor<Exercise>()).first { $0.name == "Captain of Crush" })
@@ -124,7 +124,7 @@ final class GripperModelStorageTests: XCTestCase {
         XCTAssertEqual(sets.map(\.gripper_model), ["G", "T", "1"])
         XCTAssertTrue(sets.allSatisfy { $0.load_encoding == GripperLoadPresentation.semanticEncoding })
         let store = OpenLiftModelContainerFactory.makeInMemory(schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let context = ModelContext(store)
+        let context = ModelContext.forTest(store)
         XCTAssertTrue(try AdaptiveExportService.hydrate(decoded, modelContext: context))
         let restored = try context.fetch(FetchDescriptor<AdaptiveSetEntry>()).sorted { $0.setIndex < $1.setIndex }
         XCTAssertEqual(restored.map(\.id), entries.map(\.id))

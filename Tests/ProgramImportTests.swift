@@ -17,7 +17,7 @@ final class ProgramImportTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SyncedArms-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let store = try container(at: root.appendingPathComponent("default.store"))
-        let context = ModelContext(store)
+        let context = ModelContext.forTest(store)
         _ = try BootstrapDataService.prepareClusteredProgramRollout(modelContext: context)
         _ = try BootstrapDataService.prepareSeptember2026ClusterRevision(modelContext: context, backupConfirmed: true)
         _ = try BootstrapDataService.prepareSeatedShrugClusterRevision(modelContext: context, backupConfirmed: true)
@@ -87,7 +87,7 @@ final class ProgramImportTests: XCTestCase {
         XCTAssertNotEqual(cycle.templateId, old)
         XCTAssertFalse(try ProgramImportService.apply(preview, context: context, backupDirectory: root).didApply)
         let fresh = try container(at: root.appendingPathComponent("default.store"))
-        let newContext = ModelContext(fresh)
+        let newContext = ModelContext.forTest(fresh)
         let template = try XCTUnwrap(newContext.fetch(FetchDescriptor<CycleTemplate>()).first { $0.id == cycle.templateId })
         XCTAssertEqual(ClusterProgramDefinition.embedded(in: template), package.definition)
         let states = try newContext.fetch(FetchDescriptor<ClusterRotationState>())
@@ -259,7 +259,7 @@ final class ProgramImportTests: XCTestCase {
         XCTAssertTrue(try context.fetch(FetchDescriptor<ClusterExercisePreference>()).filter { $0.programVersionID == "openlift.clustered-hypertrophy.v9" }.isEmpty,
             "Same-store recovery must not create redundant resettable overlays")
         let recoveredStore = OpenLiftModelContainerFactory.makeInMemory(schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let recovered = ModelContext(recoveredStore)
+        let recovered = ModelContext.forTest(recoveredStore)
         _ = try BootstrapDataService.prepareClusteredProgramRollout(modelContext: recovered)
         let destination = try active(recovered).1
         _ = try BootstrapDataService.reconcileWorkoutExports([payload], cycle: destination, modelContext: recovered)
@@ -293,7 +293,7 @@ final class ProgramImportTests: XCTestCase {
         XCTAssertEqual(sqlite3_exec(db, "PRAGMA journal_mode=DELETE", nil, nil, nil), SQLITE_OK); sqlite3_close(db)
         let bookkeeping: Set<String> = ["ACHANGE", "ATRANSACTION", "ATRANSACTIONSTRING", "Z_PRIMARYKEY"]
         let before = try databaseRows(at: url).filter { !bookkeeping.contains($0.key) }
-        let store = try container(at: url); let context = ModelContext(store); context.autosaveEnabled = false
+        let store = try container(at: url); let context = ModelContext.forTest(store); context.autosaveEnabled = false
         let package = try ProgramImportService.revisionStarter(context: context)
         let bridge = root.appendingPathComponent("bridge")
         let now = Date().timeIntervalSince1970
@@ -328,7 +328,7 @@ final class ProgramImportTests: XCTestCase {
         for table in ["ZCYCLETEMPLATE", "ZCYCLEDAY", "ZCYCLESLOT", "ZROTATIONPOOL", "ZCLUSTERROTATIONSTATE"] {
             XCTAssertTrue(Set(activationBaseline[table] ?? []).isSubset(of: Set(after[table] ?? [])), table)
         }
-        let reopened = try container(at: url); let cold = ModelContext(reopened)
+        let reopened = try container(at: url); let cold = ModelContext.forTest(reopened)
         XCTAssertEqual(Program.versionID(for: try active(cold).0), package.definition.programVersionID)
         XCTAssertEqual(try cold.fetchCount(FetchDescriptor<SetEntry>()), 804)
         XCTAssertEqual(try cold.fetch(FetchDescriptor<Session>()).filter { $0.status == .completed }.count, 74)
@@ -412,7 +412,7 @@ extension ProgramImportTests {
         }))
         XCTAssertEqual(UserDefaults.standard.string(forKey: "openlift.lastActivatedTemplateId"), oldSelection)
         let reopened = try container(at: root.appendingPathComponent("default.store"))
-        let fresh = ModelContext(reopened)
+        let fresh = ModelContext.forTest(reopened)
         try ProgramAgentBridge.restoreCommittedSelectionCache(context: fresh)
         let receipt = try XCTUnwrap(ProgramAgentBridge.process(id: apply.id, context: fresh, root: bridge))
         XCTAssertEqual(UserDefaults.standard.string(forKey: "openlift.lastActivatedTemplateId"), receipt.appliedTemplateID?.uuidString)

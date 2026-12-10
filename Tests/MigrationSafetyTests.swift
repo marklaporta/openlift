@@ -83,7 +83,7 @@ final class MigrationSafetyTests: XCTestCase {
         try autoreleasepool {
             let schema = Schema(versionedSchema: OpenLiftSchemaV14.self)
             let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)])
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             context.insert(OpenLiftSchemaV12.ExerciseResistanceProfile(id: id, workoutKind: .fixed,
                 sessionId: sessionID, exerciseId: exerciseID, resistanceSource: .voltra,
                 chainType: .inverseChains, chainPercent: 30, eccentricPercent: 30,
@@ -94,7 +94,7 @@ final class MigrationSafetyTests: XCTestCase {
             let schema = Schema(versionedSchema: OpenLiftSchemaV15.self)
             let container = try ModelContainer(for: schema, migrationPlan: OpenLiftSchemaMigrationPlan.self,
                 configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)])
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             let profile = try XCTUnwrap(context.fetch(FetchDescriptor<ExerciseResistanceProfile>()).first)
             XCTAssertEqual(profile.id, id)
             XCTAssertEqual(profile.sessionId, sessionID)
@@ -114,7 +114,7 @@ final class MigrationSafetyTests: XCTestCase {
         let schema = Schema(versionedSchema: OpenLiftSchemaV15.self)
         let container = try ModelContainer(for: schema, migrationPlan: OpenLiftSchemaMigrationPlan.self,
             configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)])
-        let reopenedContext = ModelContext(container)
+        let reopenedContext = ModelContext.forTest(container)
         let profiles = try reopenedContext.fetch(FetchDescriptor<ExerciseResistanceProfile>())
         XCTAssertEqual(profiles.count, 2)
         XCTAssertEqual(ResistanceProfileService.value(profiles.first { $0.id != id }),
@@ -150,7 +150,7 @@ final class MigrationSafetyTests: XCTestCase {
                     )
                 ]
             )
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             context.insert(
                 Exercise(
                     id: exerciseId,
@@ -194,7 +194,7 @@ final class MigrationSafetyTests: XCTestCase {
             )
         )
         XCTAssertNil(startup.issue)
-        let context = ModelContext(startup.container)
+        let context = ModelContext.forTest(startup.container)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Exercise>()), 1)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Session>()), 1)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<LegacyNumericLoadModels.SetEntry>()), 1)
@@ -225,7 +225,7 @@ final class MigrationSafetyTests: XCTestCase {
                     )
                 ]
             )
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             context.insert(
                 Exercise(
                     id: exerciseID,
@@ -281,7 +281,7 @@ final class MigrationSafetyTests: XCTestCase {
         )
 
         XCTAssertNil(startup.issue)
-        let context = ModelContext(startup.container)
+        let context = ModelContext.forTest(startup.container)
         XCTAssertEqual(try context.fetch(FetchDescriptor<Session>()).map(\.id), [sessionID])
         XCTAssertEqual(try context.fetch(FetchDescriptor<LegacyNumericLoadModels.SetEntry>()).first?.weight, 25)
         XCTAssertEqual(
@@ -313,7 +313,7 @@ final class MigrationSafetyTests: XCTestCase {
                     cloudKitDatabase: .none
                 )]
             )
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             context.insert(Exercise(
                 id: exerciseID,
                 name: "V13 Exercise",
@@ -372,7 +372,7 @@ final class MigrationSafetyTests: XCTestCase {
             )
         )
         XCTAssertNil(startup.issue)
-        let context = ModelContext(startup.container)
+        let context = ModelContext.forTest(startup.container)
         XCTAssertEqual(try context.fetch(FetchDescriptor<ClusterRotationState>()).first?.positionIndex, 1)
         XCTAssertEqual(try context.fetch(FetchDescriptor<ClusterOccurrenceRecord>()).first?.id, occurrenceID)
         XCTAssertTrue(try context.fetch(FetchDescriptor<ClusterExercisePreference>()).isEmpty)
@@ -401,7 +401,7 @@ final class MigrationSafetyTests: XCTestCase {
                     )
                 ]
             )
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             context.insert(
                 OpenLiftSchemaV9.SetEntry(
                     id: fixedId,
@@ -443,7 +443,7 @@ final class MigrationSafetyTests: XCTestCase {
         )
 
         XCTAssertNil(startup.issue)
-        let context = ModelContext(startup.container)
+        let context = ModelContext.forTest(startup.container)
         let fixed = try XCTUnwrap(
             try context.fetch(FetchDescriptor<LegacyNumericLoadModels.SetEntry>()).first { $0.id == fixedId }
         )
@@ -484,7 +484,7 @@ final class MigrationSafetyTests: XCTestCase {
                     )
                 ]
             )
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             context.insert(
                 OpenLiftSchemaV3.DailyReadinessCheck(
                     id: adaptiveCheckId,
@@ -542,7 +542,7 @@ final class MigrationSafetyTests: XCTestCase {
         )
 
         XCTAssertNil(startup.issue)
-        let context = ModelContext(startup.container)
+        let context = ModelContext.forTest(startup.container)
         let adaptive = try XCTUnwrap(
             try context.fetch(FetchDescriptor<DailyReadinessCheck>())
                 .first { $0.id == adaptiveCheckId }
@@ -582,7 +582,7 @@ final class MigrationSafetyTests: XCTestCase {
                     )
                 ]
             )
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             context.insert(
                 Exercise(
                     id: exerciseId,
@@ -629,7 +629,7 @@ final class MigrationSafetyTests: XCTestCase {
             )
         )
         XCTAssertNil(startup.issue)
-        var context = ModelContext(startup.container)
+        var context = ModelContext.forTest(startup.container)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Session>()), 1)
         XCTAssertEqual(
             try context.fetchCount(FetchDescriptor<OpenLiftSchemaV9.SetEntry>()),
@@ -699,7 +699,7 @@ final class MigrationSafetyTests: XCTestCase {
                 )
             ]
         )
-        context = ModelContext(reopened)
+        context = ModelContext.forTest(reopened)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Session>()), 1)
         XCTAssertEqual(
             try context.fetchCount(
@@ -738,7 +738,7 @@ final class MigrationSafetyTests: XCTestCase {
                     )
                 ]
             )
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             context.insert(
                 AdaptiveProgram(
                     id: programId,
@@ -782,7 +782,7 @@ final class MigrationSafetyTests: XCTestCase {
         )
 
         XCTAssertNil(startup.issue)
-        let context = ModelContext(startup.container)
+        let context = ModelContext.forTest(startup.container)
         let program = try XCTUnwrap(context.fetch(FetchDescriptor<AdaptiveProgram>()).first)
         XCTAssertEqual(program.id, programId)
         XCTAssertEqual(program.lineageId, lineageId)
@@ -830,7 +830,7 @@ final class MigrationSafetyTests: XCTestCase {
                     )
                 ]
             )
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             context.insert(
                 AdaptiveProgram(
                     id: programId,
@@ -940,7 +940,7 @@ final class MigrationSafetyTests: XCTestCase {
         )
 
         XCTAssertNil(startup.issue)
-        let context = ModelContext(startup.container)
+        let context = ModelContext.forTest(startup.container)
         XCTAssertEqual(
             try context.fetch(FetchDescriptor<AdaptiveProgram>()).first?.name,
             "Existing V7 Profile"
@@ -1029,7 +1029,7 @@ final class MigrationSafetyTests: XCTestCase {
                     )
                 ]
             )
-            let context = ModelContext(container)
+            let context = ModelContext.forTest(container)
             context.insert(
                 Session(
                     id: sessionId,
@@ -1158,7 +1158,7 @@ final class MigrationSafetyTests: XCTestCase {
         )
 
         XCTAssertNil(startup.issue)
-        let context = ModelContext(startup.container)
+        let context = ModelContext.forTest(startup.container)
         XCTAssertEqual(try context.fetch(FetchDescriptor<Session>()).map(\.id), [sessionId])
         XCTAssertEqual(try context.fetch(FetchDescriptor<ExportDiagnostic>()).first?.filename, "workout-existing.json")
         XCTAssertEqual(try context.fetch(FetchDescriptor<AdaptiveProgram>()).first?.id, adaptiveProgramId)
@@ -1203,7 +1203,7 @@ final class MigrationSafetyTests: XCTestCase {
                     )
                 ]
             )
-            let v4Context = ModelContext(v4Container)
+            let v4Context = ModelContext.forTest(v4Container)
             v4Context.insert(Session(
                 id: sessionId,
                 cycleInstanceId: UUID(),
@@ -1228,7 +1228,7 @@ final class MigrationSafetyTests: XCTestCase {
         )
 
         XCTAssertNil(startup.issue)
-        let v5Context = ModelContext(startup.container)
+        let v5Context = ModelContext.forTest(startup.container)
         XCTAssertEqual(try v5Context.fetch(FetchDescriptor<Session>()).map(\.id), [sessionId])
         XCTAssertEqual(try v5Context.fetchCount(FetchDescriptor<ExportDiagnostic>()), 0)
     }
@@ -1314,10 +1314,10 @@ final class MigrationSafetyTests: XCTestCase {
             sourceVersion: sourceVersion
         )
         let sourceProfiles: [ResistanceProfileSnapshot]? = sourceVersion >= OpenLiftSchemaV12.versionIdentifier
-            ? try profileEvidence(in: ModelContext(sourceContainer), legacy: sourceVersion < OpenLiftSchemaV15.versionIdentifier)
+            ? try profileEvidence(in: ModelContext.forTest(sourceContainer), legacy: sourceVersion < OpenLiftSchemaV15.versionIdentifier)
             : nil
         let sourceClusterEvidence = sourceVersion >= OpenLiftSchemaV13.versionIdentifier
-            ? try clusterEvidence(in: ModelContext(sourceContainer)) : nil
+            ? try clusterEvidence(in: ModelContext.forTest(sourceContainer)) : nil
         let sourceLockedAtCounts = sourceVersion >= OpenLiftSchemaV10.versionIdentifier
             ? try lockedAtCounts(in: sourceContainer)
             : nil
@@ -1336,7 +1336,7 @@ final class MigrationSafetyTests: XCTestCase {
             )
         )
         XCTAssertNil(startup.issue)
-        let migratedContext = ModelContext(startup.container)
+        let migratedContext = ModelContext.forTest(startup.container)
         if let sourceProfiles {
             XCTAssertEqual(try profileEvidence(in: migratedContext, legacy: false), sourceProfiles,
                            "Migration must preserve every raw profile, unit, identity and freeze timestamp.")
@@ -1408,7 +1408,7 @@ final class MigrationSafetyTests: XCTestCase {
 
         XCTAssertNil(startup.issue)
         try assertFixtureContents(in: startup.container)
-        let migratedContext = ModelContext(startup.container)
+        let migratedContext = ModelContext.forTest(startup.container)
         try assertAdaptiveEntitiesAreEmpty(in: migratedContext)
         let preferences = try migratedContext.fetch(FetchDescriptor<TrainingPreference>())
         XCTAssertTrue(preferences.isEmpty)
@@ -1510,7 +1510,7 @@ final class MigrationSafetyTests: XCTestCase {
             cloudKitDatabase: .none
         )
         let container = try ModelContainer(for: schema, configurations: [configuration])
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
 
         let press = Exercise(
             id: UUID(uuidString: "10000000-0000-0000-0000-000000000001")!,
@@ -1601,7 +1601,7 @@ final class MigrationSafetyTests: XCTestCase {
     }
 
     private func assertFixtureContents(in container: ModelContainer) throws {
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
 
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Exercise>()), 2)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<CycleSlot>()), 1)
@@ -1634,7 +1634,7 @@ final class MigrationSafetyTests: XCTestCase {
     }
 
     private func legacyEntityCounts(in container: ModelContainer) throws -> [String: Int] {
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         return [
             "Exercise": try context.fetchCount(FetchDescriptor<Exercise>()),
             "CycleSlot": try context.fetchCount(FetchDescriptor<CycleSlot>()),
@@ -1651,7 +1651,7 @@ final class MigrationSafetyTests: XCTestCase {
     }
 
     private func v9EntityCounts(in container: ModelContainer) throws -> [String: Int] {
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         var counts = try sharedV9AndV10EntityCounts(in: context)
         counts["SetEntry"] = try context.fetchCount(
             FetchDescriptor<OpenLiftSchemaV9.SetEntry>()
@@ -1673,7 +1673,7 @@ final class MigrationSafetyTests: XCTestCase {
             return try currentEntityCounts(in: container)
         }
 
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         var counts = try legacyEntityCounts(in: container)
         if sourceVersion >= OpenLiftSchemaV2.versionIdentifier {
             counts["TrainingPreference"] = try context.fetchCount(
@@ -1799,21 +1799,21 @@ final class MigrationSafetyTests: XCTestCase {
 
     private struct LoadEvidence { let isLocked: Bool; let reps: Int; let lockedAt: Date? }
     private func fixedSetEvidence(in container: ModelContainer) throws -> [LoadEvidence] {
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         if container.schema.version >= OpenLiftSchemaV16.versionIdentifier {
             return try context.fetch(FetchDescriptor<SetEntry>()).map { LoadEvidence(isLocked: $0.isLocked, reps: $0.reps, lockedAt: $0.lockedAt) }
         }
         return try context.fetch(FetchDescriptor<LegacyNumericLoadModels.SetEntry>()).map { LoadEvidence(isLocked: $0.isLocked, reps: $0.reps, lockedAt: $0.lockedAt) }
     }
     private func adaptiveSetEvidence(in container: ModelContainer) throws -> [LoadEvidence] {
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         if container.schema.version >= OpenLiftSchemaV16.versionIdentifier {
             return try context.fetch(FetchDescriptor<AdaptiveSetEntry>()).map { LoadEvidence(isLocked: $0.isLocked, reps: $0.reps, lockedAt: $0.lockedAt) }
         }
         return try context.fetch(FetchDescriptor<LegacyNumericLoadModels.AdaptiveSetEntry>()).map { LoadEvidence(isLocked: $0.isLocked, reps: $0.reps, lockedAt: $0.lockedAt) }
     }
     private func currentEntityCounts(in container: ModelContainer) throws -> [String: Int] {
-        var counts = try sharedV9AndV10EntityCounts(in: ModelContext(container))
+        var counts = try sharedV9AndV10EntityCounts(in: ModelContext.forTest(container))
         counts["SetEntry"] = try fixedSetEvidence(in: container).count
         counts["AdaptiveSetEntry"] = try adaptiveSetEvidence(in: container).count
         return counts

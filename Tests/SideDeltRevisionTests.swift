@@ -21,7 +21,7 @@ final class SideDeltRevisionTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("SideDelt-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let store = try open(root.appendingPathComponent("default.store"))
-        let context = ModelContext(store)
+        let context = ModelContext.forTest(store)
         _ = try BootstrapDataService.prepareClusteredProgramRollout(modelContext: context)
         _ = try BootstrapDataService.prepareSeptember2026ClusterRevision(modelContext: context, backupConfirmed: true)
         _ = try BootstrapDataService.prepareSeatedShrugClusterRevision(modelContext: context, backupConfirmed: true)
@@ -181,7 +181,7 @@ final class SideDeltRevisionTests: XCTestCase {
         let reopenedURL = f.root.appendingPathComponent("cold-reopen.store")
         try StoreBackupService.snapshot(storeAt: f.url, into: reopenedURL)
         let reopenedStore = try open(reopenedURL)
-        let reopened = ModelContext(reopenedStore)
+        let reopened = ModelContext.forTest(reopenedStore)
         XCTAssertEqual(try BootstrapDataService.sideDeltRevisionAudit(modelContext: reopened),
             try BootstrapDataService.sideDeltRevisionAudit(modelContext: f.context))
         for cluster in Program.Cluster.allCases {
@@ -313,7 +313,7 @@ final class SideDeltRevisionTests: XCTestCase {
         let encoded = try JSONEncoder().encode(exports)
         let roundTripped = try JSONDecoder().decode([SessionExportService.ExportPayload].self, from: encoded)
         let destination = OpenLiftModelContainerFactory.makeInMemory(schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let recovered = ModelContext(destination)
+        let recovered = ModelContext.forTest(destination)
         _ = try BootstrapDataService.prepareClusteredProgramRollout(modelContext: recovered)
         let cycle = try XCTUnwrap(try recovered.fetch(FetchDescriptor<ActiveCycleInstance>()).first)
         _ = try BootstrapDataService.reconcileWorkoutExports(roundTripped, cycle: cycle, modelContext: recovered)
@@ -383,7 +383,7 @@ final class SideDeltRevisionTests: XCTestCase {
         let encoded = try JSONEncoder().encode(exports)
         let roundTripped = try JSONDecoder().decode([SessionExportService.ExportPayload].self, from: encoded)
         let destination = OpenLiftModelContainerFactory.makeInMemory(schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let recovered = ModelContext(destination)
+        let recovered = ModelContext.forTest(destination)
         _ = try BootstrapDataService.prepareClusteredProgramRollout(modelContext: recovered)
         let cycle = try XCTUnwrap(try recovered.fetch(FetchDescriptor<ActiveCycleInstance>()).first)
         _ = try BootstrapDataService.reconcileWorkoutExports(roundTripped, cycle: cycle, modelContext: recovered)
@@ -476,7 +476,7 @@ final class SideDeltRevisionTests: XCTestCase {
         let reopenedURL = f.root.appendingPathComponent("order-cold.store")
         try StoreBackupService.snapshot(storeAt: f.url, into: reopenedURL)
         let reopenedStore = try open(reopenedURL)
-        let reopened = ModelContext(reopenedStore)
+        let reopened = ModelContext.forTest(reopenedStore)
         XCTAssertEqual(try BootstrapDataService.sideDeltRevisionAudit(modelContext: reopened),
             try BootstrapDataService.sideDeltRevisionAudit(modelContext: f.context))
         for step in 0..<6 {
@@ -674,7 +674,7 @@ final class SideDeltRevisionTests: XCTestCase {
             snapshot: { _, _ in XCTFail("Repeat activation must not snapshot") }).revision.didApply)
         XCTAssertEqual(try databaseRows(at: f.url), after)
         let reopenedStore = try open(f.url)
-        let reopened = ModelContext(reopenedStore)
+        let reopened = ModelContext.forTest(reopenedStore)
         let (reopenedTemplate, _) = try active(reopened)
         XCTAssertEqual(reopenedTemplate.id, template.id)
         XCTAssertFalse(try BootstrapDataService.applyChestBackRevisionWithFreshBackup(modelContext: reopened).revision.didApply)
@@ -793,7 +793,7 @@ extension SideDeltRevisionTests {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let url = root.appendingPathComponent("default.store")
         let store = try open(url)
-        let context = ModelContext(store)
+        let context = ModelContext.forTest(store)
         let seededRows = [
             Exercise(id: CSDBRowIdentity.canonicalID, name: "CS DB Row", primaryMuscle: .back, type: .compound, equipment: .dumbbell),
             Exercise(id: UUID(uuidString: "45F7D9A2-52D5-4172-ACE7-78AEB5BF2C6F")!, name: "Helms Row", primaryMuscle: .back, type: .compound, equipment: .dumbbell),
@@ -851,7 +851,7 @@ extension SideDeltRevisionTests {
         XCTAssertTrue(StoreBackupService.isValidSnapshot(at: try XCTUnwrap(repaired.backupURL)))
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<SetEntry>()), 3)
         XCTAssertTrue(try context.fetch(FetchDescriptor<SetEntry>()).contains { $0.id == legitimate.id })
-        let reopened = ModelContext(try open(url))
+        let reopened = ModelContext.forTest(try open(url))
         let reopenedCycle = try XCTUnwrap(reopened.fetch(FetchDescriptor<ActiveCycleInstance>()).first)
         _ = try BootstrapDataService.reconcileWorkoutExports([export], cycle: reopenedCycle, modelContext: reopened)
         XCTAssertEqual(try recoveryRows(reopened), try recoveryRows(context))

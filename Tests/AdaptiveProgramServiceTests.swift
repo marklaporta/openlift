@@ -223,7 +223,7 @@ final class AdaptiveProgramServiceTests: XCTestCase {
         let container = OpenLiftModelContainerFactory.makeInMemory(
             schema: Schema(versionedSchema: OpenLiftSchemaV16.self)
         )
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let exercise = Exercise(
             name: "Seed Chest Press",
@@ -910,6 +910,6 @@ final class AdaptiveProgramServiceTests: XCTestCase {
     private func makeContext() -> (ModelContext, ModelContainer) {
         let schema = Schema(versionedSchema: OpenLiftSchemaV8.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        return (ModelContext(container), container)
+        return (ModelContext.forTest(container), container)
     }
 }

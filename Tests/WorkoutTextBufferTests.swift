@@ -72,7 +72,7 @@ final class WorkoutTextBufferTests: XCTestCase {
     func testSaveFailureKeepsRawEditAndRetryPersistsLatestValues() throws {
         enum Failure: Error { case save }
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         context.autosaveEnabled = false
         let entry = SetEntry(sessionId: UUID(), exerciseId: UUID(), setIndex: 1, weight: 45, reps: 9)
         context.insert(entry)
@@ -86,7 +86,7 @@ final class WorkoutTextBufferTests: XCTestCase {
         XCTAssertEqual(entry.reps, 9)
         XCTAssertEqual(buffer.edits.count, 2)
         XCTAssertTrue(try WorkoutInputPersistence.commit(buffer, entries: [entry], context: context))
-        let saved = try XCTUnwrap(ModelContext(container).fetch(FetchDescriptor<SetEntry>()).first)
+        let saved = try XCTUnwrap(ModelContext.forTest(container).fetch(FetchDescriptor<SetEntry>()).first)
         XCTAssertEqual(saved.weight, 47.5)
         XCTAssertEqual(saved.reps, 12)
         XCTAssertTrue(buffer.edits.isEmpty)
@@ -100,7 +100,7 @@ final class WorkoutTextBufferTests: XCTestCase {
     }
     func testCompletingRequiresActualRepsButAcceptsBodyweight() throws {
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let entry = SetEntry(sessionId: UUID(), exerciseId: UUID(), setIndex: 1, weight: 0, reps: 0)
         context.insert(entry); try context.save()
         XCTAssertThrowsError(try WorkoutInputPersistence.toggleComplete(entry, context: context))
@@ -114,7 +114,7 @@ final class WorkoutTextBufferTests: XCTestCase {
     func testCableCompletionFreezesExactProfileAtomicallyAndRetainsUnits() throws {
         enum Failure: Error { case save }
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: Schema(versionedSchema: OpenLiftSchemaV16.self))
-        let context = ModelContext(container); context.autosaveEnabled = false
+        let context = ModelContext.forTest(container); context.autosaveEnabled = false
         let value = ResistanceProfileValue.voltra(chainType: .inverseChains, eccentricPercent: 30, chainPounds: 35)
         let profile = try ResistanceProfileService.create(workoutKind: .fixed, sessionId: UUID(),
             exerciseId: UUID(), value: value, profiles: [], modelContext: context)
@@ -124,7 +124,7 @@ final class WorkoutTextBufferTests: XCTestCase {
         XCTAssertThrowsError(try WorkoutInputPersistence.toggleComplete(entry, profile: profile, requiresProfile: true,
             context: context, save: { _ in throw Failure.save }))
         XCTAssertFalse(entry.isLocked); XCTAssertNil(profile.frozenAt)
-        XCTAssertNil(try ModelContext(container).fetch(FetchDescriptor<ExerciseResistanceProfile>()).first?.frozenAt)
+        XCTAssertNil(try ModelContext.forTest(container).fetch(FetchDescriptor<ExerciseResistanceProfile>()).first?.frozenAt)
         try WorkoutInputPersistence.toggleComplete(entry, profile: profile, requiresProfile: true, context: context)
         XCTAssertTrue(entry.isLocked); XCTAssertNotNil(profile.frozenAt)
         XCTAssertEqual(ResistanceProfileService.value(profile), value)

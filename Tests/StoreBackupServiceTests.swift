@@ -26,7 +26,7 @@ final class StoreBackupServiceTests: XCTestCase {
             cloudKitDatabase: .none
         )
         let container = try ModelContainer(for: schema, configurations: [configuration])
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         for index in 0..<exerciseCount {
             context.insert(Exercise(
                 name: "Backup Fixture \(index)",
@@ -92,7 +92,7 @@ final class StoreBackupServiceTests: XCTestCase {
             cloudKitDatabase: .none
         )
         let container = try ModelContainer(for: schema, configurations: [configuration])
-        let context = ModelContext(container)
+        let context = ModelContext.forTest(container)
         let exercises = try context.fetch(FetchDescriptor<Exercise>())
         XCTAssertEqual(exercises.count, 5)
         XCTAssertTrue(exercises.allSatisfy { $0.name.hasPrefix("Backup Fixture") })

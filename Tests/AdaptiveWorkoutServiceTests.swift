@@ -709,7 +709,7 @@ final class AdaptiveWorkoutServiceTests: XCTestCase {
         XCTAssertEqual(entries.count, 2)
         XCTAssertEqual(Set(entries.map(\.occurrenceId)), [exerciseSnapshot.occurrenceId])
 
-        let reloadedContext = ModelContext(container)
+        let reloadedContext = ModelContext.forTest(container)
         let reloadedPlans = try reloadedContext.fetch(FetchDescriptor<GeneratedWorkoutPlan>())
         let reloadedSessions = try reloadedContext.fetch(FetchDescriptor<AdaptiveWorkoutSession>())
         let reloadedEntries = try reloadedContext.fetch(FetchDescriptor<AdaptiveSetEntry>())
@@ -1076,7 +1076,7 @@ final class AdaptiveWorkoutServiceTests: XCTestCase {
             modelContext: context, now: finishedAt.addingTimeInterval(60),
             save: { _ in XCTFail("Repeated Adaptive completion must not save") }
         )
-        let readback = ModelContext(context.container)
+        let readback = ModelContext.forTest(context.container)
         let saved = try XCTUnwrap(readback.fetch(FetchDescriptor<AdaptiveWorkoutSession>()).first)
         XCTAssertEqual(saved.status, .completed)
         XCTAssertEqual(saved.exportStatus, .pending)
@@ -1095,7 +1095,7 @@ final class AdaptiveWorkoutServiceTests: XCTestCase {
         XCTAssertEqual(outcome.status, .success)
         let exported = try XCTUnwrap(AdaptiveExportService.decode(Data(contentsOf: XCTUnwrap(outcome.localMirrorURL))))
         XCTAssertEqual(exported.session_id, session.id.uuidString)
-        let exportedReadback = ModelContext(context.container)
+        let exportedReadback = ModelContext.forTest(context.container)
         XCTAssertEqual(try exportedReadback.fetch(FetchDescriptor<AdaptiveWorkoutSession>()).first?.exportStatus, .success)
     }
 
@@ -1663,7 +1663,7 @@ final class AdaptiveWorkoutServiceTests: XCTestCase {
         context.insert(state)
         try context.save()
 
-        let reloaded = ModelContext(container)
+        let reloaded = ModelContext.forTest(container)
         let savedState = try XCTUnwrap(try reloaded.fetch(FetchDescriptor<AdaptivePlanDesignState>()).first)
         let savedPreference = try XCTUnwrap(try reloaded.fetch(FetchDescriptor<AdaptiveWorkoutSizePreference>()).first)
         XCTAssertEqual(savedState.targetComplexCount, 2)
@@ -2042,12 +2042,12 @@ final class AdaptiveWorkoutServiceTests: XCTestCase {
     private func makeProfileContext() -> (ModelContext, ModelContainer) {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        return (ModelContext(container), container)
+        return (ModelContext.forTest(container), container)
     }
 
     private func makeContext() -> (ModelContext, ModelContainer) {
         let schema = Schema(versionedSchema: OpenLiftSchemaV16.self)
         let container = OpenLiftModelContainerFactory.makeInMemory(schema: schema)
-        return (ModelContext(container), container)
+        return (ModelContext.forTest(container), container)
     }
 }
