@@ -1608,7 +1608,7 @@ struct WorkoutView: View {
                     }
                 }
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 10, leading: 4, bottom: 2, trailing: 4))
+                .listRowInsets(EdgeInsets(top: 10, leading: 8, bottom: 2, trailing: 4))
                 .listRowSeparator(.hidden)
             }
             .listSectionSpacing(.compact)
@@ -4066,11 +4066,16 @@ private struct ExerciseSection: View {
                 .disabled(!isExecutionEnabled)
             }
             if let gain {
-                Label("\(gain.label) vs last time", systemImage: "arrow.up.right.circle.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.gold)
-                    .padding(.trailing, 4)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .trailing)))
+                // A plain HStack: a List row gives Label a wide icon column.
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.up.right.circle.fill")
+                    Text("\(gain.label) vs last time")
+                }
+                .accessibilityElement(children: .combine)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.gold)
+                .padding(.trailing, 4)
+                .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .trailing)))
             }
         }
         .animation(reduceMotion ? nil : Theme.snappy, value: gain)
