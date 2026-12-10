@@ -977,6 +977,9 @@ struct WorkoutView: View {
     /// Bumped after a cluster or workout completes so the device confirms the
     /// save with a success haptic at the moment it lands.
     @State private var completionFeedbackTick = 0
+    /// Drives the one-time celebration on the completion screen.
+    @State private var celebratedSessionId: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let dateRefresh = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
     private var trainingMode: TrainingMode {
@@ -1058,6 +1061,12 @@ struct WorkoutView: View {
 
     private var isFixedExecutionEnabled: Bool {
         latestFixedReadiness != nil
+    }
+
+    private var pendingFixedReadiness: (session: Session, template: CycleTemplate, day: CycleDay)? {
+        guard completedFixedSessionToday == nil, latestFixedReadiness == nil,
+              let draftSession, let activeTemplate, let readinessDay else { return nil }
+        return (draftSession, activeTemplate, readinessDay)
     }
 
     var body: some View {
@@ -1258,6 +1267,9 @@ struct WorkoutView: View {
                     )
                 } else if let draftSession, let activeTemplate {
                     if latestFixedReadiness == nil, let readinessDay {
+                        if FixedCycleClusterProgramService.isProgramTemplate(activeTemplate) {
+                            workoutHero(session: nil, groups: [])
+                        }
                         fixedReadinessEntry(
                             session: draftSession,
                             template: activeTemplate,
@@ -1271,9 +1283,22 @@ struct WorkoutView: View {
                             )
                         } else if let activeDay {
                         Section {
-                            Text("\(activeDay.label) · Draft session")
-                                .font(.headline)
-                                .lineLimit(1)
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("\(activeDay.label) · Draft session")
+                                    .font(.title2.bold())
+                                    .fontDesign(.rounded)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                                WeekStrip(consistency: trainingConsistency)
+                            }
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                Theme.heroBackground,
+                                in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                            )
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
                         }
 
                         let cautionMuscles = FixedCycleWorkoutService.cautionMuscles(
@@ -1284,8 +1309,8 @@ struct WorkoutView: View {
                             Text(
                                 "Caution: \(cautionMuscles.map(\.displayName).joined(separator: ", "))"
                             )
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.caution)
                         }
 
                         let historyIndex = makeHistoryIndex(excludingDraft: draftSession.id)
@@ -1369,6 +1394,7 @@ struct WorkoutView: View {
                                         sessionId: draftSession.id
                                     )
                                 },
+                                previousRows: source?.isComparable == true ? source?.rows : nil,
                                 onEntryUpdated: { scheduleDraftExport() },
                                 onError: { errorMessage = $0 }
                             )
@@ -1428,11 +1454,19 @@ struct WorkoutView: View {
                         }
 
                         Section {
-                            Button("Finish Workout") {
+                            Button {
                                 finishWorkout()
+                            } label: {
+                                Text("Finish Workout")
+                                    .font(.headline)
+                                    .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .tint(Theme.done)
                             .disabled(!isFixedExecutionEnabled)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 16, trailing: 0))
                         }
                         }
                     }
@@ -1450,7 +1484,28 @@ struct WorkoutView: View {
                 scrollToCluster = nil
             }
             .scrollDismissesKeyboard(.immediately)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // All-clear days are one thumb tap: the submit button stays
+                // pinned instead of sitting below every muscle's pickers.
+                if let pending = pendingFixedReadiness {
+                    Button {
+                        submitReadiness(session: pending.session, template: pending.template, day: pending.day)
+                    } label: {
+                        Text("Submit Readiness")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("fixed.submitReadiness")
+                    .sensoryFeedback(.impact(weight: .light), trigger: latestFixedReadiness?.id)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.bar)
+                }
+            }
             .navigationTitle("Workout")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -1468,20 +1523,13 @@ struct WorkoutView: View {
         session: Session,
         readiness: FixedCycleReadinessObservation
     ) -> some View {
-        Section {
-            Text("Three independent rotations · Draft session")
-                .font(.headline)
-            Text("Completing a rotation saves its work and advances only that rotation. Finish Workout closes the session; untouched rotations stay where they are.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-
         let displayGroups = ClusterWorkoutDisplayGroup.make(
             selections: clusterSelections, sessionId: session.id, occurrences: clusterOccurrences
         )
         let historyIndex = makeHistoryIndex(excludingDraft: session.id)
         let profileSnapshots = ResistanceProfileService.snapshots(resistanceProfiles)
         let draftEntries = draftEntriesByExercise(sessionId: session.id)
+        workoutHero(session: session, groups: displayGroups)
         ForEach(displayGroups) { group in
             let selection = group.selection
             let completed = FixedCycleClusterProgramService.occurrence(
@@ -1502,39 +1550,71 @@ struct WorkoutView: View {
                 sessionId: session.id, exerciseIds: ids, entries: setEntries, isCompleted: completed != nil
             )
             Section {
-                Text(progress.summary)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(completed != nil ? .green : .secondary)
-                    .accessibilityIdentifier("workout.clusterState.\(group.stateAccessibilityID)")
-                if group.kind != .whole {
-                    Text(group.kind == .torso
-                         ? "Torso and arms share a rotation. Complete both from the Arms card after logging your sets."
-                         : "Linked with torso for today's selection and completion. Log legs and arms in any order.")
-                        .font(.caption)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(group.title) · \(FixedCycleClusterProgramService.variantLabel(displayedStep))")
+                                .font(.title2.bold())
+                                .fontDesign(.rounded)
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("workout.group.\(group.id)")
+                            Text(progress.summary)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(completed != nil ? Theme.done : Color.secondary)
+                                .contentTransition(.numericText())
+                                .accessibilityIdentifier("workout.clusterState.\(group.stateAccessibilityID)")
+                        }
+                        Spacer(minLength: 8)
+                        ProgressRing(
+                            fraction: progress.availableSetCount > 0
+                                ? Double(progress.completedSetCount) / Double(progress.availableSetCount)
+                                : 0,
+                            isComplete: completed != nil,
+                            size: 40
+                        )
+                    }
+                    if group.kind != .whole {
+                        ThemeChip(
+                            text: group.kind == .torso
+                                ? "Linked with Arms · complete both from the Arms card"
+                                : "Linked with Torso · log in any order",
+                            systemImage: "link",
+                            color: .secondary
+                        )
+                    }
+                    if completed != nil {
+                        let performed = (snapshots ?? []).filter {
+                            $0.completionStatus == .performed
+                        }
+                        Text(
+                            performed.isEmpty
+                                ? "Done · all sets skipped"
+                                : performed.map(\.exerciseName).joined(separator: " · ")
+                        )
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
+                    } else {
+                        let cautionMuscles = FixedCycleWorkoutService.cautionMuscles(
+                            for: selection.day,
+                            readiness: readiness
+                        ).filter { group.includes($0) }
+                        if !cautionMuscles.isEmpty {
+                            ThemeChip(
+                                text: "Caution: \(cautionMuscles.map(\.displayName).joined(separator: ", "))",
+                                systemImage: "exclamationmark.triangle.fill",
+                                color: Theme.caution
+                            )
+                        }
+                    }
                 }
-                if completed != nil {
-                    let performed = (snapshots ?? []).filter {
-                        $0.completionStatus == .performed
-                    }
-                    Label(
-                        performed.isEmpty
-                            ? "Completed with all prescribed sets skipped"
-                            : "Completed · \(performed.map(\.exerciseName).joined(separator: " · "))",
-                        systemImage: "checkmark.circle.fill"
-                    )
-                    .foregroundStyle(.green)
-                } else {
-                    let cautionMuscles = FixedCycleWorkoutService.cautionMuscles(
-                        for: selection.day,
-                        readiness: readiness
-                    ).filter { group.includes($0) }
-                    if !cautionMuscles.isEmpty {
-                        Text("Caution: \(cautionMuscles.map(\.displayName).joined(separator: ", "))")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                    }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 10, leading: 4, bottom: 2, trailing: 4))
+                .listRowSeparator(.hidden)
+            }
+            .listSectionSpacing(.compact)
+            .id(group.anchor)
 
+            if completed == nil {
                     ForEach(displayedSlots) { resolved in
                         let slot = resolved.slot
                         let exercise = exercises.first(where: { $0.id == resolved.exerciseId })
@@ -1564,29 +1644,9 @@ struct WorkoutView: View {
                                 slotPosition: slot.position,
                                 overrides: clusterExerciseOverrides
                             ) != nil
-                        if resolved.exerciseId == FixedCycleClusterProgramService.singleArmPulldownID {
-                            Text("Seated side-on. Each row = one set on each side; log load and reps per side, not the combined total.")
-                                .font(.caption).foregroundStyle(.secondary)
-                                .accessibilityIdentifier("workout.singleArmPulldownLoggingNote")
-                        }
-                        if key == FixedCycleClusterProgramService.sideDeltProgressionKey || resolved.exerciseId == FixedCycleClusterProgramService.sideDeltExerciseID {
-                            Text("Each row = one set on each side. Log the single dumbbell's weight and reps per side, not the left + right total.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .accessibilityIdentifier("workout.sideDeltLoggingNote")
-                        }
-                        if resolved.exerciseId == FixedCycleClusterProgramService.singleArmOverheadID {
-                            Text("Each row = one set on each side. Log cable load and reps per side, not the combined total.")
-                                .font(.caption).foregroundStyle(.secondary)
-                                .accessibilityIdentifier("workout.singleArmOverheadLoggingNote")
-                        }
-                        if key == FixedCycleClusterProgramService.shrugProgressionKey,
-                           exercise?.name == FixedCycleClusterProgramService.shrugExerciseName {
-                            Text("Target: 12–16 reps")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .accessibilityIdentifier("workout.shrugRepTarget")
-                        }
+                        let loggingHints = clusterLoggingHints(
+                            exerciseId: resolved.exerciseId, progressionKey: key, exerciseName: exercise?.name
+                        )
                         ExerciseSection(
                             slot: slot,
                             exercise: exercise,
@@ -1630,39 +1690,206 @@ struct WorkoutView: View {
                                     currentExerciseId: resolved.exerciseId
                                 )
                             } : nil,
+                            loggingHints: loggingHints,
+                            previousRows: source?.isComparable == true ? source?.rows : nil,
                             onEntryUpdated: { scheduleDraftExport() },
                             onError: { errorMessage = $0 }
                         )
                     }
 
                     if let completionTitle = group.completionTitle {
-                        Button(completionTitle) {
-                            completeCluster(selection, in: session)
+                        Section {
+                            Button {
+                                withAnimation(Theme.snappy) {
+                                    completeCluster(selection, in: session)
+                                }
+                            } label: {
+                                Label(completionTitle, systemImage: "checkmark.seal.fill")
+                                    .font(.headline)
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .disabled(!isFixedExecutionEnabled)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!isFixedExecutionEnabled)
+                        .listSectionSpacing(.compact)
                     }
-                }
-            } header: {
-                Text("\(group.title) · \(FixedCycleClusterProgramService.variantLabel(displayedStep))")
-                    .accessibilityIdentifier("workout.group.\(group.id)")
             }
-            .id(group.anchor)
         }
 
+        let completedClusterCount = Set(
+            clusterOccurrences.filter { $0.sessionId == session.id }.map(\.clusterID)
+        ).count
+        let lockedSetCount = setEntries.filter {
+            $0.sessionId == session.id && $0.isLocked && $0.reps > 0
+        }.count
         Section {
-            Text("Finish saves only completed clusters and their locked working sets. Unperformed prescribed sets are omitted.")
-                .font(.caption)
+            VStack(spacing: 10) {
+                Text(finishSummary(clusters: completedClusterCount, sets: lockedSetCount))
+                .font(.footnote)
                 .foregroundStyle(.secondary)
-            Button("Finish Workout") {
-                finishWorkout()
+                .contentTransition(.numericText())
+                Button {
+                    finishWorkout()
+                } label: {
+                    Text("Finish Workout")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .tint(Theme.done)
+                .disabled(
+                    !isFixedExecutionEnabled
+                        || !clusterOccurrences.contains(where: { $0.sessionId == session.id })
+                )
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(
-                !isFixedExecutionEnabled
-                    || !clusterOccurrences.contains(where: { $0.sessionId == session.id })
-            )
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 16, trailing: 0))
         }
+    }
+
+    private func finishSummary(clusters: Int, sets: Int) -> String {
+        guard clusters > 0 else { return "Complete a cluster to finish" }
+        let setWord = sets == 1 ? "set" : "sets"
+        return "\(clusters) of \(clusterSelections.count) clusters · \(sets) \(setWord) logged"
+    }
+
+    private var trainingConsistency: TrainingConsistency {
+        let fixed = sessions.filter { $0.status == .completed }.compactMap(\.finishedAt)
+        let adaptive = adaptiveSessions.filter { $0.status == .completed }.compactMap(\.finishedAt)
+        return TrainingConsistency.make(completedDates: fixed + adaptive)
+    }
+
+    private func todayMuscleTitle(_ selections: [FixedCycleClusterProgramService.Selection]) -> String {
+        var seen = Set<MuscleGroup>()
+        var names: [String] = []
+        for selection in selections {
+            for slot in CycleOrdering.sortedSlots(selection.day.slots) where seen.insert(slot.muscle).inserted {
+                names.append(slot.muscle.displayName)
+            }
+        }
+        return names.joined(separator: " · ")
+    }
+
+    /// Today's plan at a glance: date, muscles, jump chips and the week so far.
+    private func workoutHero(
+        session: Session?,
+        groups: [ClusterWorkoutDisplayGroup]
+    ) -> some View {
+        let dateText = Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day())
+        let muscles = todayMuscleTitle(clusterSelections)
+        return Section {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(dateText)
+                        .eyebrowStyle()
+                        .accessibilityLabel(session == nil ? dateText : "\(dateText) · Draft session")
+                    Text(muscles.isEmpty ? "Today's workout" : muscles)
+                        .font(.title2.bold())
+                        .fontDesign(.rounded)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let session, !groups.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(groups) { group in
+                                heroChip(group: group, session: session)
+                            }
+                        }
+                    }
+                }
+                WeekStrip(consistency: trainingConsistency)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                Theme.heroBackground,
+                in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+            )
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        }
+        .listSectionSpacing(.compact)
+    }
+
+    private func heroChip(group: ClusterWorkoutDisplayGroup, session: Session) -> some View {
+        let completed = FixedCycleClusterProgramService.occurrence(
+            sessionID: session.id, cluster: group.selection.cluster, occurrences: clusterOccurrences
+        )
+        let liveIds = FixedCycleClusterProgramService.resolvedSlots(
+            selection: group.selection, sessionId: session.id,
+            preferences: clusterExercisePreferences, overrides: clusterExerciseOverrides
+        ).filter { group.includes($0.slot.muscle) }.map(\.exerciseId)
+        let frozenIds = completed?.exerciseSnapshots.filter { group.includes($0.muscle) }.map(\.exerciseId)
+        let ids = Set(frozenIds ?? liveIds)
+        let progress = ClusterWorkoutProgress.make(
+            sessionId: session.id, exerciseIds: ids, entries: setEntries, isCompleted: completed != nil
+        )
+        let fraction = progress.availableSetCount > 0
+            ? Double(progress.completedSetCount) / Double(progress.availableSetCount)
+            : 0
+        return Button {
+            scrollToCluster = String(group.anchor.dropFirst("cluster.".count))
+        } label: {
+            HStack(spacing: 6) {
+                ProgressRing(fraction: fraction, isComplete: completed != nil, size: 20, lineWidth: 3)
+                Text(group.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Jump to \(group.title)")
+    }
+
+    private func clusterLoggingHints(
+        exerciseId: UUID,
+        progressionKey: String?,
+        exerciseName: String?
+    ) -> [ExerciseLoggingHint] {
+        var hints: [ExerciseLoggingHint] = []
+        if exerciseId == FixedCycleClusterProgramService.singleArmPulldownID {
+            hints.append(ExerciseLoggingHint(
+                id: "workout.singleArmPulldownLoggingNote",
+                text: "Per side · seated side-on",
+                systemImage: "arrow.left.and.right",
+                accessibilityLabel: "Seated side-on. Each row = one set on each side; log load and reps per side, not the combined total."
+            ))
+        }
+        if progressionKey == FixedCycleClusterProgramService.sideDeltProgressionKey
+            || exerciseId == FixedCycleClusterProgramService.sideDeltExerciseID {
+            hints.append(ExerciseLoggingHint(
+                id: "workout.sideDeltLoggingNote",
+                text: "Per side · one dumbbell's weight",
+                systemImage: "arrow.left.and.right",
+                accessibilityLabel: "Each row = one set on each side. Log the single dumbbell's weight and reps per side, not the left + right total."
+            ))
+        }
+        if exerciseId == FixedCycleClusterProgramService.singleArmOverheadID {
+            hints.append(ExerciseLoggingHint(
+                id: "workout.singleArmOverheadLoggingNote",
+                text: "Per side · cable load",
+                systemImage: "arrow.left.and.right",
+                accessibilityLabel: "Each row = one set on each side. Log cable load and reps per side, not the combined total."
+            ))
+        }
+        if progressionKey == FixedCycleClusterProgramService.shrugProgressionKey,
+           exerciseName == FixedCycleClusterProgramService.shrugExerciseName {
+            hints.append(ExerciseLoggingHint(
+                id: "workout.shrugRepTarget",
+                text: "Target: 12–16 reps",
+                systemImage: "scope",
+                accessibilityLabel: "Target: 12–16 reps"
+            ))
+        }
+        return hints
     }
 
     @ViewBuilder
@@ -1679,68 +1906,97 @@ struct WorkoutView: View {
         let completedSetCount = recaps.reduce(0) { $0 + $1.sets.count }
 
         Section {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("\(dayLabel(for: session)) complete")
-                    .font(.headline)
-                    .accessibilityIdentifier("fixed.completedToday")
-                Text(
-                    "\(completedSetCount) completed set\(completedSetCount == 1 ? "" : "s") across \(recaps.count) movement\(recaps.count == 1 ? "" : "s")"
-                )
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("fixed.completedToday.recap")
-            }
-            .padding(.vertical, 4)
-        }
-
-        Section("Completed Today") {
-            ForEach(recaps) { recap in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(recap.exerciseName)
-                        .font(.subheadline.weight(.semibold))
-                    Text(completedSetSummary(recap.sets, exerciseId: recap.exerciseId, name: recap.exerciseName))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            VStack(spacing: 14) {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.system(size: 60))
+                    .foregroundStyle(Theme.done)
+                    .symbolEffect(.bounce, value: celebratedSessionId)
+                    .accessibilityHidden(true)
+                VStack(spacing: 4) {
+                    Text("\(dayLabel(for: session)) complete")
+                        .font(.title.bold())
+                        .fontDesign(.rounded)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("fixed.completedToday")
+                    Text(
+                        "\(completedSetCount) completed set\(completedSetCount == 1 ? "" : "s") across \(recaps.count) movement\(recaps.count == 1 ? "" : "s")"
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("fixed.completedToday.recap")
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("fixed.completedToday.exercise.\(recap.exerciseId.uuidString)")
+                HStack(spacing: 10) {
+                    StatTile(value: "\(completedSetCount)", label: completedSetCount == 1 ? "Set" : "Sets")
+                    if let duration = workoutDurationText(for: session) {
+                        StatTile(value: duration, label: "Duration")
+                    }
+                    StatTile(
+                        value: "\(trainingConsistency.sessionsThisWeek)",
+                        label: "This week",
+                        color: Theme.accent
+                    )
+                }
+                WeekStrip(consistency: trainingConsistency)
+                    .padding(.horizontal, 4)
             }
-        }
-
-        Section("Saved & Backup") {
-            WorkoutSaveStatusView(sessionId: session.id, kind: .fixed, status: session.exportStatus)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 4, trailing: 0))
+            .onAppear {
+                // The seal bounces once per finished workout, not on every reopen.
+                if celebratedSessionId != session.id, !reduceMotion {
+                    celebratedSessionId = session.id
+                }
+            }
         }
 
         let completedClusters = clusterOccurrences.filter { $0.sessionId == session.id }
         let nextSelections = completionClusterSelections(for: session)
         if !completedClusters.isEmpty {
-            Section("Cluster Rotations") {
+            Section {
                 ForEach(FixedCycleClusterProgramService.Cluster.allCases, id: \.rawValue) { cluster in
                     let occurrence = completedClusters.first { $0.clusterID == cluster.rawValue }
                     let next = nextSelections.first { $0.cluster == cluster }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(cluster.displayName) · \(occurrence == nil ? "Unchanged" : "Advanced")")
-                            .font(.subheadline.weight(.semibold))
-                        if let next {
-                            Text("Next: \(FixedCycleClusterProgramService.variantLabel(next.effectiveStep))")
-                            let slots = FixedCycleClusterProgramService.resolvedSlots(
-                                selection: next, sessionId: UUID(),
-                                preferences: clusterExercisePreferences, overrides: []
+                    HStack(alignment: .top, spacing: 12) {
+                        Text(next.map { FixedCycleClusterProgramService.variantLabel($0.effectiveStep) } ?? "–")
+                            .numericStyle(.headline)
+                            .foregroundStyle(occurrence == nil ? Color.secondary : Color.white)
+                            .frame(width: 36, height: 36)
+                            .background(
+                                occurrence == nil ? Color.secondary.opacity(0.15) : Theme.accent,
+                                in: Circle()
                             )
-                            Text(slots.compactMap { item in exercises.first { $0.id == item.exerciseId }?.name }.joined(separator: " · "))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(cluster.displayName) · \(occurrence == nil ? "Unchanged" : "Advanced")")
+                                .font(.subheadline.weight(.semibold))
+                            if let next {
+                                Text("Next: \(FixedCycleClusterProgramService.variantLabel(next.effectiveStep))")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                let slots = FixedCycleClusterProgramService.resolvedSlots(
+                                    selection: next, sessionId: UUID(),
+                                    preferences: clusterExercisePreferences, overrides: []
+                                )
+                                Text(slots.compactMap { item in exercises.first { $0.id == item.exerciseId }?.name }.joined(separator: " · "))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
+                    .padding(.vertical, 2)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("fixed.nextCluster.\(cluster.rawValue)")
                 }
+            } header: {
+                Text("Up next")
             }
         } else if let nextDay {
             let names = CycleOrdering.sortedSlots(nextDay.slots).compactMap { slot in
                 exercises.first(where: { $0.id == slot.exerciseId })?.name
             }
-            Section("Scheduled for Tomorrow") {
+            Section("Up next") {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(nextDay.label)
                         .font(.headline)
@@ -1752,6 +2008,36 @@ struct WorkoutView: View {
                 .padding(.vertical, 2)
             }
         }
+
+        Section("Completed Today") {
+            ForEach(recaps) { recap in
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(recap.exerciseName)
+                        .font(.subheadline.weight(.semibold))
+                    Text(completedSetSummary(recap.sets, exerciseId: recap.exerciseId, name: recap.exerciseName))
+                        .numericStyle(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("fixed.completedToday.exercise.\(recap.exerciseId.uuidString)")
+            }
+        }
+
+        Section("Backup") {
+            WorkoutSaveStatusView(sessionId: session.id, kind: .fixed, status: session.exportStatus)
+        }
+    }
+
+    /// First logged set to Finish. The draft itself is created at app open,
+    /// so its creation time says nothing about when training started.
+    private func workoutDurationText(for session: Session) -> String? {
+        guard let finishedAt = session.finishedAt,
+              let firstLock = setEntries
+                .filter({ $0.sessionId == session.id && $0.isLocked })
+                .compactMap(\.lockedAt).min() else { return nil }
+        let minutes = Int((finishedAt.timeIntervalSince(firstLock) / 60).rounded())
+        guard minutes > 0, minutes < 6 * 60 else { return nil }
+        return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
     }
 
     private func completionClusterSelections(for session: Session) -> [FixedCycleClusterProgramService.Selection] {
@@ -2664,7 +2950,8 @@ struct WorkoutView: View {
             onSubmit: {
                 submitReadiness(session: session, template: template, day: day)
             },
-            onCancel: nil
+            onCancel: nil,
+            showsSubmit: false
         )
         .onAppear {
             prefillFixedReadinessInputs(template: template, day: day)
@@ -3510,6 +3797,15 @@ struct ExerciseEffortSet {
     let reps: Int
 }
 
+struct ExerciseLoggingHint: Identifiable, Equatable {
+    /// Accessibility identifier; also the stable list identity.
+    let id: String
+    let text: String
+    let systemImage: String
+    /// The full instruction, read by VoiceOver in place of the short chip.
+    let accessibilityLabel: String
+}
+
 private struct ExerciseSection: View {
     @Environment(\.modelContext) private var modelContext
 
@@ -3534,9 +3830,13 @@ private struct ExerciseSection: View {
     let onRemoveFuture: () -> Void
     let onRemoveMuscleFuture: () -> Void
     var onResetToProgramDefault: (() -> Void)? = nil
+    /// Short per-exercise logging guidance shown directly under the name.
+    var loggingHints: [ExerciseLoggingHint] = []
+    /// Last comparable performance, used only to flag a beaten set.
+    var previousRows: [ComparableSetRow]? = nil
     let onEntryUpdated: () -> Void
     let onError: (String) -> Void
-    private let actionButtonSize: CGFloat = 30
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var usesAssistanceLoad: Bool {
         exercise?.usesAssistanceLoad ?? false
     }
@@ -3547,16 +3847,31 @@ private struct ExerciseSection: View {
     @State private var textBuffer = WorkoutTextBuffer()
     @State private var registeredBufferKey: String?
 
+    private var isCategoricalLoad: Bool {
+        GripperLoadPresentation.applies(exerciseId: exercise?.id, name: exercise?.name)
+    }
+
+    /// Only comparable, load-is-better history can be "beaten".
+    private func improvement(for entry: SetEntry) -> SetImprovement? {
+        guard entry.isLocked, !usesAssistanceLoad, !isCategoricalLoad,
+              let previous = previousRows?.first(where: { $0.setIndex == entry.setIndex }) else { return nil }
+        return SetImprovement.evaluate(
+            weight: entry.weight, reps: entry.reps,
+            previousWeight: previous.weight, previousReps: previous.reps
+        )
+    }
+
+    private var improvedSetCount: Int {
+        entries.filter { improvement(for: $0) != nil }.count
+    }
+
+    private var nextUpEntryID: UUID? {
+        entries.first(where: { !$0.isLocked })?.id
+    }
+
     var body: some View {
         Section {
-            if let exercise {
-                ExerciseNotesControl(exercise: exercise)
-            }
-            if let prefillSource {
-                Label("Previous: \(prefillSource)", systemImage: "arrow.uturn.backward.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            headerRow
             if let exercise, exercise.equipment.supportsResistanceProfile {
                 CableResistanceProfileControl(
                     workoutKind: .fixed,
@@ -3571,127 +3886,12 @@ private struct ExerciseSection: View {
                 .accessibilityIdentifier("fixed.resistanceProfile.\(exercise.name)")
             }
             ForEach(entries) { entry in
-                HStack {
-                    Text("S\(entry.setIndex)")
-                        .font(.caption.monospacedDigit())
-                        .frame(width: 28, alignment: .leading)
-
-                    if GripperLoadPresentation.applies(exerciseId: exercise?.id, name: exercise?.name) {
-                        Text("Model").font(.caption2).foregroundStyle(.secondary)
-                        GripperModelPicker(value: Binding(get: { entry.weight },
-                            set: { value in
-                                guard !entry.isLocked else { return }
-                                textBuffer.set(String(value), for: .init(entryID: entry.id, kind: .weight))
-                                _ = commitBufferedEntries()
-                            }))
-                            .disabled(!isExecutionEnabled || entry.isLocked)
-                            .accessibilityIdentifier("fixed.model.\(exercise?.name ?? "unknown").\(entry.setIndex)")
-                    } else {
-                        Text(usesAssistanceLoad ? "A" : "W")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        numericField(entry, kind: .weight)
-                            .frame(width: 82, height: 36)
-
-                    }
-
-                    Text("R")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    numericField(entry, kind: .reps)
-                        .frame(width: 56, height: 36)
-
-                    Button {
-                        _ = toggleComplete(entry)
-                    } label: {
-                        Image(systemName: entry.isLocked ? "checkmark.square.fill" : "square")
-                            .foregroundStyle(entry.isLocked ? .green : .secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier(
-                        "fixed.lock.\(exercise?.name ?? "unknown").\(entry.setIndex)"
-                    )
-                    .accessibilityLabel(entry.isLocked ? "Edit set \(entry.setIndex)" : "Complete set \(entry.setIndex)")
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-                    .disabled(!isExecutionEnabled)
-                }
+                setRow(entry)
             }
-        } header: {
-            HStack(spacing: 8) {
-                Text(exercise?.name ?? "Unknown Exercise")
-                Spacer()
-                HStack(spacing: 14) {
-                    if allowsProgramEdits || allowsExerciseSwap {
-                        Button(action: onSwap) {
-                        VStack(spacing: -3) {
-                            Image(systemName: "arrow.right")
-                            Image(systemName: "arrow.left")
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .frame(width: actionButtonSize, height: actionButtonSize)
-                    .accessibilityIdentifier(
-                        swapAccessibilityID ?? "workout.swap.\(slot.position)"
-                    )
-                    .accessibilityLabel("Swap \(exercise?.name ?? "exercise")")
-                    .disabled(!isExecutionEnabled)
-                    }
-                    Button(action: onHistory) {
-                        Image(systemName: "calendar")
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .frame(width: actionButtonSize, height: actionButtonSize)
-
-                    Button(action: onRemoveSet) {
-                        Image(systemName: "minus")
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .frame(width: actionButtonSize, height: actionButtonSize)
-                    .disabled(!isExecutionEnabled)
-
-                    Button(action: onAddSet) {
-                        Image(systemName: "plus")
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .frame(width: actionButtonSize, height: actionButtonSize)
-                    .disabled(!isExecutionEnabled)
-
-                    if allowsProgramEdits || onResetToProgramDefault != nil {
-                        Menu {
-                            if allowsProgramEdits {
-                                Button("Skip Exercise for Today", action: onSkipToday)
-                                Button("Skip \(slot.muscle.displayName) for Today", action: onSkipMuscleToday)
-                                Divider()
-                                Button("Remove Exercise from Future Workouts", role: .destructive, action: onRemoveFuture)
-                                Button("Remove \(slot.muscle.displayName) from Future Workouts", role: .destructive, action: onRemoveMuscleFuture)
-                            }
-                            if let onResetToProgramDefault {
-                                Button("Reset to Program Default", action: onResetToProgramDefault)
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis.circle")
-                        }
-                        .accessibilityIdentifier(
-                            (swapAccessibilityID ?? "workout.swap.\(slot.position)")
-                                .replacingOccurrences(
-                                    of: "workout.swap.",
-                                    with: "workout.more."
-                                )
-                        )
-                        .disabled(!isExecutionEnabled)
-                    }
-                }
-            }
+            setCountRow
         }
+        .listSectionSpacing(.compact)
+        .sensoryFeedback(.increase, trigger: improvedSetCount) { old, new in new > old }
         .onAppear {
             registerBufferFlusher()
         }
@@ -3709,6 +3909,201 @@ private struct ExerciseSection: View {
         )) { _ in
             _ = commitBufferedEntries()
         }
+    }
+
+    private var headerRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 4) {
+                Text(exercise?.name ?? "Unknown Exercise")
+                    .font(.headline)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                if allowsProgramEdits || allowsExerciseSwap {
+                    Button(action: onSwap) {
+                        Image(systemName: "arrow.left.arrow.right")
+                            .frame(width: 40, height: 40)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier(
+                        swapAccessibilityID ?? "workout.swap.\(slot.position)"
+                    )
+                    .accessibilityLabel("Swap \(exercise?.name ?? "exercise")")
+                    .disabled(!isExecutionEnabled)
+                }
+                Button(action: onHistory) {
+                    Image(systemName: "chart.line.uptrend.xyaxis")
+                        .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("\(exercise?.name ?? "Exercise") history")
+
+                if allowsProgramEdits || onResetToProgramDefault != nil {
+                    Menu {
+                        if allowsProgramEdits {
+                            Button("Skip Exercise for Today", action: onSkipToday)
+                            Button("Skip \(slot.muscle.displayName) for Today", action: onSkipMuscleToday)
+                            Divider()
+                            Button("Remove Exercise from Future Workouts", role: .destructive, action: onRemoveFuture)
+                            Button("Remove \(slot.muscle.displayName) from Future Workouts", role: .destructive, action: onRemoveMuscleFuture)
+                        }
+                        if let onResetToProgramDefault {
+                            Button("Reset to Program Default", action: onResetToProgramDefault)
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .frame(width: 40, height: 40)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier(
+                        (swapAccessibilityID ?? "workout.swap.\(slot.position)")
+                            .replacingOccurrences(
+                                of: "workout.swap.",
+                                with: "workout.more."
+                            )
+                    )
+                    .disabled(!isExecutionEnabled)
+                }
+            }
+
+            ForEach(loggingHints) { hint in
+                // A single Text keeps this a static text for VoiceOver and UI tests.
+                Text("\(Image(systemName: hint.systemImage)) \(hint.text)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Theme.accent.opacity(0.14), in: Capsule())
+                    .accessibilityLabel(hint.accessibilityLabel)
+                    .accessibilityIdentifier(hint.id)
+            }
+
+            if let prefillSource {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Last time")
+                        .eyebrowStyle()
+                        .accessibilityHidden(true)
+                    Text(prefillSource)
+                        .numericStyle(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel("Previous: \(prefillSource)")
+                }
+            }
+
+            if let exercise {
+                ExerciseNotesControl(exercise: exercise)
+            }
+        }
+        .padding(.vertical, 2)
+        .listRowSeparator(.hidden)
+    }
+
+    @ViewBuilder
+    private func setRow(_ entry: SetEntry) -> some View {
+        let gain = improvement(for: entry)
+        VStack(alignment: .trailing, spacing: 2) {
+            HStack(spacing: 10) {
+                Text("\(entry.setIndex)")
+                    .numericStyle(.subheadline.weight(.bold))
+                    .foregroundStyle(
+                        entry.isLocked ? Theme.done
+                            : entry.id == nextUpEntryID ? Color.white
+                            : Color.secondary
+                    )
+                    .frame(width: 26, height: 26)
+                    .background {
+                        if !entry.isLocked && entry.id == nextUpEntryID {
+                            Circle().fill(Theme.accent)
+                        }
+                    }
+                    .accessibilityLabel("Set \(entry.setIndex)")
+
+                if isCategoricalLoad {
+                    Text("Model").font(.caption).foregroundStyle(.secondary)
+                    GripperModelPicker(value: Binding(get: { entry.weight },
+                        set: { value in
+                            guard !entry.isLocked else { return }
+                            textBuffer.set(String(value), for: .init(entryID: entry.id, kind: .weight))
+                            _ = commitBufferedEntries()
+                        }))
+                        .disabled(!isExecutionEnabled || entry.isLocked)
+                        .accessibilityIdentifier("fixed.model.\(exercise?.name ?? "unknown").\(entry.setIndex)")
+                    Spacer(minLength: 0)
+                } else {
+                    numericField(entry, kind: .weight)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                }
+
+                Image(systemName: "multiply")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+
+                numericField(entry, kind: .reps)
+                    .frame(width: 84, height: 44)
+
+                Button {
+                    _ = toggleComplete(entry)
+                } label: {
+                    Image(systemName: entry.isLocked ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 30))
+                        .foregroundStyle(entry.isLocked ? Theme.done : Color.secondary.opacity(0.55))
+                        .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.bounce, value: reduceMotion ? false : entry.isLocked)
+                        .frame(width: 48, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(
+                    "fixed.lock.\(exercise?.name ?? "unknown").\(entry.setIndex)"
+                )
+                .accessibilityLabel(entry.isLocked ? "Edit set \(entry.setIndex)" : "Complete set \(entry.setIndex)")
+                .disabled(!isExecutionEnabled)
+            }
+            if let gain {
+                Label("\(gain.label) vs last time", systemImage: "arrow.up.right.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.gold)
+                    .padding(.trailing, 4)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .trailing)))
+            }
+        }
+        .animation(reduceMotion ? nil : Theme.snappy, value: gain)
+        .listRowSeparator(.hidden)
+        .listRowBackground(
+            ZStack {
+                Color(uiColor: .secondarySystemGroupedBackground)
+                if entry.isLocked { Theme.lockedRowBackground }
+            }
+        )
+    }
+
+    private var setCountRow: some View {
+        HStack {
+            Button(action: onAddSet) {
+                Label("Add set", systemImage: "plus.circle")
+                    .frame(minHeight: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            Spacer()
+            Button(action: onRemoveSet) {
+                Label("Remove set", systemImage: "minus.circle")
+                    .labelStyle(.iconOnly)
+                    .frame(width: 44, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+        }
+        .font(.subheadline)
+        .disabled(!isExecutionEnabled)
+        .sensoryFeedback(.selection, trigger: entries.count)
     }
 
     private func numericField(_ entry: SetEntry, kind: WorkoutTextBuffer.Kind) -> some View {
@@ -3810,7 +4205,7 @@ struct ExerciseHistorySheet: View {
                                 if showsResistanceProfile || effort.resistanceProfile != nil {
                                     Text(effort.resistanceProfile?.displayName ?? "Resistance profile unknown")
                                         .font(.caption2)
-                                        .foregroundStyle(effort.resistanceProfile == nil ? .orange : .secondary)
+                                        .foregroundStyle(effort.resistanceProfile == nil ? Theme.caution : Color.secondary)
                                 }
                             }
                         }

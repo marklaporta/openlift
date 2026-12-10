@@ -24,24 +24,29 @@ struct ExerciseNotesControl: View {
         Button {
             isEditing = true
         } label: {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "note.text")
+            if exercise.notes.isEmpty {
+                // An empty note stays one small tap target, not a full row.
+                Label("Add note", systemImage: "note.text.badge.plus")
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                if exercise.notes.isEmpty {
-                    Text("Add exercise note")
-                        .foregroundStyle(.secondary)
-                } else {
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color.secondary.opacity(0.12), in: Capsule())
+                    .contentShape(Rectangle())
+            } else {
+                HStack(alignment: .top, spacing: 8) {
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(Theme.accent)
+                        .frame(width: 3)
                     Text(exercise.notes)
-                        .foregroundStyle(.primary)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "pencil")
-                    .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+                .contentShape(Rectangle())
             }
-            .font(.subheadline)
-            .multilineTextAlignment(.leading)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(exercise.name) exercise note")

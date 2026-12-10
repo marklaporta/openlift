@@ -94,19 +94,30 @@ struct WorkoutNumericField: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> UITextField {
         let field = UITextField()
-        field.borderStyle = .roundedRect
-        field.font = .preferredFont(forTextStyle: .body)
+        field.borderStyle = .none
+        field.layer.cornerRadius = Theme.chipRadius
+        field.layer.cornerCurve = .continuous
+        field.layer.borderColor = Theme.accentUIColor.cgColor
+        field.textAlignment = .center
+        let base = UIFont.systemFont(ofSize: 20, weight: .semibold)
+        let rounded = base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: 20) } ?? base
+        field.font = UIFontMetrics(forTextStyle: .title3).scaledFont(for: rounded)
         field.adjustsFontForContentSizeCategory = true
+        field.adjustsFontSizeToFitWidth = true
+        field.minimumFontSize = 13
         field.keyboardType = key.kind == .weight ? .decimalPad : .numberPad
         field.delegate = context.coordinator
         field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let toolbar = UIToolbar()
         toolbar.sizeToFit()
-        let complete = UIBarButtonItem(title: "Complete Set", style: .plain, target: context.coordinator, action: #selector(Coordinator.complete))
+        toolbar.tintColor = Theme.accentUIColor
+        // The primary action sits under the right thumb; Done only dismisses.
+        let complete = UIBarButtonItem(title: "Complete Set", style: .done, target: context.coordinator, action: #selector(Coordinator.complete))
         complete.accessibilityIdentifier = "fixed.keyboard.complete"
-        toolbar.items = [complete, UIBarButtonItem(systemItem: .flexibleSpace),
-            UIBarButtonItem(title: "Done", style: .done, target: context.coordinator, action: #selector(Coordinator.done))]
+        toolbar.items = [
+            UIBarButtonItem(title: "Done", style: .plain, target: context.coordinator, action: #selector(Coordinator.done)),
+            UIBarButtonItem(systemItem: .flexibleSpace), complete]
         field.inputAccessoryView = toolbar
         context.coordinator.field = field
         return field
@@ -117,6 +128,9 @@ struct WorkoutNumericField: UIViewRepresentable {
         field.placeholder = placeholder
         field.isEnabled = isEnabled
         field.textColor = .label
+        // A locked set reads as settled text; an open one as an input well.
+        field.backgroundColor = isEnabled ? .tertiarySystemFill : .clear
+        field.layer.borderColor = Theme.accentUIColor.resolvedColor(with: field.traitCollection).cgColor
         if !field.isFirstResponder { field.text = buffer.text(for: key) ?? value }
     }
     final class Coordinator: NSObject, UITextFieldDelegate {
@@ -124,6 +138,7 @@ struct WorkoutNumericField: UIViewRepresentable {
         weak var field: UITextField?
         init(_ parent: WorkoutNumericField) { self.parent = parent }
         func textFieldDidBeginEditing(_ textField: UITextField) {
+            textField.layer.borderWidth = 2
             // UIKit finishes placing its insertion point after this delegate call.
             DispatchQueue.main.async { [weak textField] in
                 guard let textField, textField.isFirstResponder else { return }
@@ -134,7 +149,10 @@ struct WorkoutNumericField: UIViewRepresentable {
             parent.buffer.set(field.text ?? "", for: parent.key)
             parent.onChange()
         }
-        func textFieldDidEndEditing(_ textField: UITextField) { _ = parent.onCommit() }
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            textField.layer.borderWidth = 0
+            _ = parent.onCommit()
+        }
         @objc func done() {
             if parent.onCommit() { field?.resignFirstResponder() }
         }

@@ -306,10 +306,12 @@ struct MovementPerformanceChart: View {
         var seen = Set<Int>()
         return points.filter { $0.setNumber == 1 && seen.insert($0.segment).inserted }
     }
+    /// The first set carries the trend; later sets are context, so they share
+    /// one muted colour instead of competing as a rainbow.
     private func color(_ number: Int) -> Color {
-        let colors: [Color] = [.cyan, .purple, .orange, .green, .pink, .indigo]
-        return colors[(number - 1) % colors.count]
+        number == 1 ? Theme.accent : Color.secondary
     }
+    @State private var showsMethod = false
     private var summary: String {
         guard let last = points.last(where: { $0.setNumber == 1 }) else { return "" }
         let delta = last.value - 100
@@ -322,7 +324,7 @@ struct MovementPerformanceChart: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(summary).font(.subheadline.weight(.semibold)).foregroundStyle(.cyan)
+            Text(summary).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                 .accessibilityIdentifier("history.index.summary")
             Text(averageSummary).font(.subheadline.weight(.semibold))
                 .accessibilityIdentifier("history.allSets.summary")
@@ -336,16 +338,16 @@ struct MovementPerformanceChart: View {
                 ForEach(points) { point in
                     LineMark(x: .value("Date", point.date), y: .value("Index", point.value),
                         series: .value("Set segment", point.series))
-                        .foregroundStyle(color(point.setNumber).opacity(point.setNumber == 1 ? 1 : 0.65))
-                        .lineStyle(StrokeStyle(lineWidth: point.setNumber == 1 ? 3 : 1.5))
+                        .foregroundStyle(color(point.setNumber).opacity(point.setNumber == 1 ? 1 : 0.45))
+                        .lineStyle(StrokeStyle(lineWidth: point.setNumber == 1 ? 3 : 1))
                     PointMark(x: .value("Date", point.date), y: .value("Index", point.value))
-                        .foregroundStyle(color(point.setNumber).opacity(point.setNumber == 1 ? 1 : 0.7))
-                        .symbolSize(point.setNumber == 1 ? 40 : 20)
+                        .foregroundStyle(color(point.setNumber).opacity(point.setNumber == 1 ? 1 : 0.45))
+                        .symbolSize(point.setNumber == 1 ? 40 : 14)
                         .accessibilityLabel("\(point.date.formatted(date: .abbreviated, time: .omitted)), set \(point.setNumber)")
                         .accessibilityValue("Index \(point.value.formatted(.number.precision(.fractionLength(1)))), \(point.weight.formatted()) pounds, \(point.reps) reps")
                     if point.loadChanged {
                         PointMark(x: .value("Date", point.date), y: .value("Index", point.value))
-                            .symbol(.diamond).symbolSize(65).foregroundStyle(.yellow)
+                            .symbol(.diamond).symbolSize(65).foregroundStyle(Theme.gold)
                             .accessibilityLabel("First-set load changed to \(point.weight.formatted()) pounds")
                     }
                 }
@@ -366,18 +368,22 @@ struct MovementPerformanceChart: View {
             .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) { _ in
                 AxisValueLabel(format: .dateTime.month(.abbreviated).day()); AxisGridLine()
             } }
-            .frame(height: 185)
+            .frame(height: 220)
             .accessibilityIdentifier("history.index.chart")
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { legend }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 95), alignment: .leading)], alignment: .leading, spacing: 6) { legend }
             }
-            Text("Load × (1 + reps ÷ 30), relative to the segment’s starting first set = 100. A trend estimate, not measured 1RM.")
-                .font(.caption).foregroundStyle(.secondary)
-            Text("Dashed All sets avg: average of all set scores, relative to the segment’s starting average = 100. Set count alone does not raise the index.")
-                .font(.caption).foregroundStyle(.secondary)
-            Text("Setup changes reset both baselines and break the lines. Exact weights and reps are below.")
-                .font(.caption).foregroundStyle(.secondary)
+            DisclosureGroup("How this is calculated", isExpanded: $showsMethod) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Load × (1 + reps ÷ 30), relative to the segment’s starting first set = 100. A trend estimate, not measured 1RM.")
+                    Text("Dashed All sets avg: average of all set scores, relative to the segment’s starting average = 100. Set count alone does not raise the index.")
+                    Text("Setup changes reset both baselines and break the lines. Exact weights and reps are below.")
+                }
+                .foregroundStyle(.secondary)
+                .padding(.top, 4)
+            }
+            .font(.caption)
         }
     }
     @ViewBuilder private var legend: some View {
@@ -388,16 +394,20 @@ struct MovementPerformanceChart: View {
                 .frame(width: 20, height: 1)
             Text("All sets avg").fixedSize()
         }.foregroundStyle(.primary).font(.caption)
-        ForEach(positions, id: \.self) { number in
+        HStack(spacing: 5) {
+            Circle().fill(Theme.accent).frame(width: 6, height: 6)
+            Text("Set 1").foregroundStyle(Theme.accent).fixedSize()
+        }.font(.caption)
+        if positions.contains(where: { $0 > 1 }) {
             HStack(spacing: 5) {
-                Circle().fill(color(number)).frame(width: 6, height: 6)
-                Text("Set \(number)").foregroundStyle(color(number)).fixedSize()
+                Circle().fill(Color.secondary.opacity(0.6)).frame(width: 6, height: 6)
+                Text("Later sets").foregroundStyle(.secondary).fixedSize()
             }.font(.caption)
         }
         HStack(spacing: 5) {
             Image(systemName: "diamond.fill").font(.system(size: 8))
             Text("Load change").fixedSize()
-        }.foregroundStyle(.yellow).font(.caption)
+        }.foregroundStyle(Theme.gold).font(.caption)
     }
 }
 
@@ -409,7 +419,7 @@ struct MovementHistoryRow: View {
             if let latest = movement.performances.first {
                 Text(latest.sets.map { GripperLoadPresentation.set($0.weight, reps: $0.reps,
                     exerciseId: movement.exerciseID, name: movement.name) }.joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    .numericStyle(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                 HStack {
                     Text("\(movement.workoutCount) workout\(movement.workoutCount == 1 ? "" : "s")")
                     Spacer()

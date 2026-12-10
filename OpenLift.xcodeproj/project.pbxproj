@@ -12,6 +12,7 @@
 		D20260920000000000000003 /* WorkoutNumericField.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20260920000000000000004 /* WorkoutNumericField.swift */; };
 		D20261203000000000000001 /* AdHocSessionDateService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20261203000000000000002 /* AdHocSessionDateService.swift */; };
 		D20260920000000000000001 /* WorkoutInputUITestFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20260920000000000000002 /* WorkoutInputUITestFixture.swift */; };
+		D20261210000000000000001 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20261210000000000000002 /* Theme.swift */; };
 		C95000000000000000000001 /* ProgramImportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C96000000000000000000001; };
 		C93000000000000000000002 /* BundledClusterPrograms.swift in Sources */ = {isa = PBXBuildFile; fileRef = C94000000000000000000002 /* BundledClusterPrograms.swift */; };
 		C93000000000000000000001 /* ClusterProgramDefinition.swift in Sources */ = {isa = PBXBuildFile; fileRef = C94000000000000000000001 /* ClusterProgramDefinition.swift */; };
@@ -81,6 +82,7 @@
 		D20260920000000000000004 /* WorkoutNumericField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutNumericField.swift; sourceTree = "<group>"; };
 		D20261203000000000000002 /* AdHocSessionDateService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdHocSessionDateService.swift; sourceTree = "<group>"; };
 		D20260920000000000000002 /* WorkoutInputUITestFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutInputUITestFixture.swift; sourceTree = "<group>"; };
+		D20261210000000000000002 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		C96000000000000000000001 /* ProgramImportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgramImportService.swift; sourceTree = "<group>"; };
 		C94000000000000000000002 /* BundledClusterPrograms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundledClusterPrograms.swift; sourceTree = "<group>"; };
 		C94000000000000000000001 /* ClusterProgramDefinition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClusterProgramDefinition.swift; sourceTree = "<group>"; };
@@ -232,6 +234,7 @@
 				D20260920000000000000002 /* WorkoutInputUITestFixture.swift */,
 				D20260920000000000000004 /* WorkoutNumericField.swift */,
 				D20261203000000000000002 /* AdHocSessionDateService.swift */,
+				D20261210000000000000002 /* Theme.swift */,
 				9275815CF668B77423798D35 /* WorkoutView.swift */,
 			);
 			path = Sources;
@@ -425,6 +428,7 @@
 				D20260920000000000000001 /* WorkoutInputUITestFixture.swift in Sources */,
 				D20260920000000000000003 /* WorkoutNumericField.swift in Sources */,
 				D20261203000000000000001 /* AdHocSessionDateService.swift in Sources */,
+				D20261210000000000000001 /* Theme.swift in Sources */,
 				978168F33A22E2B56E3A59B8 /* WorkoutView.swift in Sources */,
 				E1A100000000000000000001 /* AppleHealthSync.swift in Sources */,
 				E1A100000000000000000003 /* AppleHealthSettingsView.swift in Sources */,

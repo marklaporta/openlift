@@ -223,17 +223,22 @@ struct LogWorkoutView: View {
                         newExerciseRequest = NewExerciseRequest(draftId: nil)
                     }
 
-                    Button("Save to History") {
+                    Button {
                         saveWorkout()
+                    } label: {
+                        Text("Save to History")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                     .disabled(exerciseDrafts.isEmpty)
                 }
 
                 if let savedMessage {
                     Section {
                         Text(savedMessage)
-                            .foregroundStyle(.green)
+                            .foregroundStyle(Theme.done)
                     }
                 }
             }

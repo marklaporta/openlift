@@ -288,7 +288,7 @@ struct CableResistanceProfileControl: View {
             .font(.caption)
         }
         .buttonStyle(.borderless)
-        .foregroundStyle(profile == nil ? .orange : .secondary)
+        .foregroundStyle(profile == nil ? Theme.caution : Color.secondary)
         .sheet(isPresented: $isEditing) {
             NavigationStack {
                 Form {
@@ -412,7 +412,7 @@ struct CableResistanceProfileDraftControl: View {
             )
             .font(.caption)
         }
-        .foregroundStyle(value == nil ? .orange : .secondary)
+        .foregroundStyle(value == nil ? Theme.caution : Color.secondary)
         .sheet(isPresented: $isEditing) {
             NavigationStack {
                 Form {

@@ -404,7 +404,7 @@ private struct SessionRowView: View {
                 if session.exportStatus != .success {
                     Text(session.exportStatus.displayName)
                         .font(.caption2)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Theme.caution)
                 }
             }
         }
@@ -434,7 +434,7 @@ private struct AdaptiveSessionRowView: View {
                 if session.exportStatus != .success {
                     Text(session.exportStatus.displayName)
                         .font(.caption2)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Theme.caution)
                 }
             }
         }
@@ -1055,18 +1055,28 @@ struct WorkoutSaveStatusView: View {
     }
 
     var body: some View {
-        Text("Workout saved on this device")
-            .accessibilityIdentifier("workout.save.local")
-        Text(localExportAvailable ? "Recovery export available on this device" : "Local recovery export not verified")
-            .font(.caption)
-        Text(diagnostic?.status == .success ? "Workout iCloud upload confirmed" : status == .failed ? "Workout iCloud upload needs retry" : "Workout iCloud upload not confirmed yet")
-            .font(.subheadline)
-            .accessibilityIdentifier("workout.save.cloud")
-        Text(storeEvidence?.detail ?? "Checking full-store backup…")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("workout.save.fullStore")
+        let cloudConfirmed = diagnostic?.status == .success
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: cloudConfirmed ? "checkmark.icloud.fill" : status == .failed ? "exclamationmark.icloud.fill" : "icloud")
+                .font(.title3)
+                .foregroundStyle(cloudConfirmed ? Theme.done : status == .failed ? Theme.caution : Color.secondary)
+                .frame(width: 30)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Workout saved on this device")
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityIdentifier("workout.save.local")
+                Text(cloudConfirmed ? "Workout iCloud upload confirmed" : status == .failed ? "Workout iCloud upload needs retry" : "Workout iCloud upload not confirmed yet")
+                    .font(.footnote)
+                    .foregroundStyle(status == .failed && !cloudConfirmed ? Theme.caution : Color.secondary)
+                    .accessibilityIdentifier("workout.save.cloud")
+            }
+        }
         DisclosureGroup("Backup Details") {
+            Text(localExportAvailable ? "Recovery export available on this device" : "Local recovery export not verified")
+            Text(storeEvidence?.detail ?? "Checking full-store backup…")
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("workout.save.fullStore")
             Text("Workout exports recover workout history. A full-store snapshot also includes planner, rotation, and readiness state. The daily snapshot may predate this workout.")
             if let diagnostic {
                 Text(diagnostic.detail)

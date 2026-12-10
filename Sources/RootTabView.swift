@@ -12,23 +12,23 @@ struct RootTabView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            LogWorkoutView()
-                .tabItem {
-                    Label("Log", systemImage: "plus.circle")
-                }
-                .tag(Tab.log)
-
             WorkoutView()
                 .tabItem {
-                    Label("Workout", systemImage: "figure.strengthtraining.traditional")
+                    Label("Workout", systemImage: "dumbbell.fill")
                 }
                 .tag(Tab.workout)
 
             HistoryView()
                 .tabItem {
-                    Label("History", systemImage: "clock.arrow.circlepath")
+                    Label("History", systemImage: "chart.line.uptrend.xyaxis")
                 }
                 .tag(Tab.history)
+
+            LogWorkoutView()
+                .tabItem {
+                    Label("Log", systemImage: "square.and.pencil")
+                }
+                .tag(Tab.log)
 
             OpenLiftSettingsView()
                 .tabItem {
@@ -43,6 +43,7 @@ struct RootTabView: View {
             }
             #endif
         }
+        .tint(Theme.accent)
         .onOpenURL { url in
             ProgramAgentBridge.handle(url, context: modelContext)
         }

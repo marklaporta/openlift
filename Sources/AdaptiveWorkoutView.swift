@@ -1813,13 +1813,22 @@ struct ReadinessEntrySections: View {
     let accessibilityPrefix: String
     let onSubmit: () -> Void
     let onCancel: (() -> Void)?
+    /// False when the host pins its own submit button above the tab bar.
+    var showsSubmit: Bool = true
+
+    private func exceptionTint(_ muscle: MuscleGroup) -> Color? {
+        let pain = painSelection(muscle).wrappedValue
+        let soreness = sorenessSelection(muscle).wrappedValue
+        if pain == .stop { return Color.red.opacity(0.12) }
+        if pain == .caution || !soreness.allowsAutomaticTraining { return Theme.caution.opacity(0.12) }
+        return nil
+    }
 
     var body: some View {
         Section(title) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("Eagerness to train today")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.subheadline.weight(.semibold))
                 Picker("Eagerness to train today", selection: eagernessSelection) {
                     ForEach(EagernessLevel.allCases, id: \.self) { value in
                         Text(value.displayName).tag(value)
@@ -1834,20 +1843,15 @@ struct ReadinessEntrySections: View {
         .listSectionSpacing(.compact)
 
         ForEach(muscles, id: \.self) { muscle in
-            // Both per-muscle metrics share one row, and the muscle name is rotated into the
-            // card's left gutter instead of sitting in a section header above it. That
-            // removes a header block and its spacing per muscle. Metric labels stay
-            // above their pickers: inline labels squeeze the four-segment soreness
-            // control until "Moderate" truncates.
+            // Both per-muscle metrics share one card under a readable muscle name.
+            // Metric labels stay above their pickers: inline labels squeeze the
+            // four-segment soreness control until "Moderate" truncates. A card is
+            // tinted once it records something other than all-clear.
             Section {
-                HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(muscle.displayName)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: 16)
-                        .accessibilityLabel(muscle.displayName)
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
 
                     VStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -1885,18 +1889,35 @@ struct ReadinessEntrySections: View {
                         }
                     }
                 }
+                .listRowBackground(
+                    ZStack {
+                        Color(uiColor: .secondarySystemGroupedBackground)
+                        if let tint = exceptionTint(muscle) { tint }
+                    }
+                )
             }
             // The gap between muscle cards dominates the scroll once the rows
             // themselves are tight.
             .listSectionSpacing(.compact)
         }
 
-        Section {
-            Button(submitLabel, action: onSubmit)
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier(submitAccessibilityIdentifier)
-            if let onCancel {
-                Button("Cancel", action: onCancel)
+        if showsSubmit || onCancel != nil {
+            Section {
+                if showsSubmit {
+                    Button(action: onSubmit) {
+                        Text(submitLabel)
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .accessibilityIdentifier(submitAccessibilityIdentifier)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                }
+                if let onCancel {
+                    Button("Cancel", action: onCancel)
+                }
             }
         }
     }
@@ -2003,7 +2024,7 @@ private struct AdaptiveExerciseSection: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("adaptive.previousEffort.\(occurrenceId.uuidString)")
             } else {
-                Text("No previous completed effort")
+                Text("First time. Set the bar.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -2048,7 +2069,6 @@ private struct AdaptiveExerciseSection: View {
                         .keyboardType(.decimalPad)
                         .frame(width: 82)
                         .disabled(entry.isLocked)
-                        .opacity(entry.isLocked ? 1 : 0.55)
                         .focused($focusedField, equals: .weight(entry.id))
                         .accessibilityIdentifier("adaptive.weight.\(title).\(entry.setIndex)")
 
@@ -2072,7 +2092,6 @@ private struct AdaptiveExerciseSection: View {
                     .keyboardType(.numberPad)
                     .frame(width: 56)
                     .disabled(entry.isLocked)
-                    .opacity(entry.isLocked ? 1 : 0.55)
                     .focused($focusedField, equals: .reps(entry.id))
                     .accessibilityIdentifier("adaptive.reps.\(title).\(entry.setIndex)")
 
@@ -2097,18 +2116,32 @@ private struct AdaptiveExerciseSection: View {
                         try? modelContext.save()
                         onEntryUpdated(entry.isLocked)
                     } label: {
-                        Image(systemName: entry.isLocked ? "checkmark.square.fill" : "square")
-                            .foregroundStyle(entry.isLocked ? .green : .secondary)
+                        Image(systemName: entry.isLocked ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 30))
+                            .foregroundStyle(entry.isLocked ? Theme.done : Color.secondary.opacity(0.55))
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(width: 48, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(!entry.isLocked && entry.weight == 0 && entry.reps == 0)
                     .accessibilityLabel(entry.isLocked ? "Unlock set \(entry.setIndex)" : "Lock set \(entry.setIndex)")
                     .accessibilityIdentifier("adaptive.lockSet.\(entry.setIndex)")
                 }
+                .listRowSeparator(.hidden)
+                .listRowBackground(
+                    ZStack {
+                        Color(uiColor: .secondarySystemGroupedBackground)
+                        if entry.isLocked { Theme.lockedRowBackground }
+                    }
+                )
             }
         } header: {
             HStack(spacing: 8) {
                 Text(title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .textCase(nil)
                 Spacer()
                 Menu {
                     Button(action: onMoveEarlier) {

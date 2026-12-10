@@ -3,9 +3,53 @@ import SwiftUI
 
 /// The app's only settings screen. Kept minimal.
 struct OpenLiftSettingsView: View {
+    @Query private var sessions: [Session]
+    @Query private var adaptiveSessions: [AdaptiveWorkoutSession]
+    @Query private var setEntries: [SetEntry]
+    @Query private var adaptiveSetEntries: [AdaptiveSetEntry]
+
+    private var completedDates: [Date] {
+        sessions.filter { $0.status == .completed }.compactMap(\.finishedAt)
+            + adaptiveSessions.filter { $0.status == .completed }.compactMap(\.finishedAt)
+    }
+
+    private var loggedSetCount: Int {
+        let fixedIds = Set(sessions.filter { $0.status == .completed }.map(\.id))
+        let adaptiveIds = Set(adaptiveSessions.filter { $0.status == .completed }.map(\.id))
+        return setEntries.filter { $0.isLocked && $0.reps > 0 && fixedIds.contains($0.sessionId) }.count
+            + adaptiveSetEntries.filter { $0.isLocked && $0.reps > 0 && adaptiveIds.contains($0.adaptiveSessionId) }.count
+    }
+
     var body: some View {
         NavigationStack {
             List {
+                let dates = completedDates
+                if !dates.isEmpty {
+                    let consistency = TrainingConsistency.make(completedDates: dates)
+                    Section("Your training") {
+                        VStack(spacing: 12) {
+                            HStack(spacing: 10) {
+                                StatTile(value: "\(dates.count)", label: "Workouts")
+                                StatTile(value: loggedSetCount.formatted(), label: "Sets")
+                                StatTile(
+                                    value: "\(consistency.weekStreak)",
+                                    label: "Week streak",
+                                    color: Theme.caution,
+                                    systemImage: "flame.fill"
+                                )
+                            }
+                            WeekStrip(consistency: consistency)
+                            if let first = dates.min() {
+                                Text("Training since \(first.formatted(.dateTime.month(.wide).year()))")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    }
+                }
                 Section {
                     NavigationLink {
                         AppleHealthSettingsView()
