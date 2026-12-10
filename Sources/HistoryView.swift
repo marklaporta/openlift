@@ -356,7 +356,7 @@ private struct HistoryExerciseOccurrenceView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline) {
-                Text(occurrence.exerciseName)
+                Text(ExerciseDisplayName.label(occurrence.exerciseName))
                     .font(.headline)
                 Spacer()
                 Text(occurrence.date, style: .date)
@@ -510,7 +510,7 @@ private struct AdaptiveSessionDetailView: View {
                             let actualExerciseId = rows.first?.exerciseId ?? snapshot.exerciseId
                             let actualExercise = exercises.first(where: { $0.id == actualExerciseId })
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(actualExercise?.name ?? snapshot.exerciseName)
+                                Text(ExerciseDisplayName.label(actualExercise?.name ?? snapshot.exerciseName))
                                     .font(.headline)
                                 if let actualExercise,
                                    actualExercise.equipment.supportsResistanceProfile {
@@ -769,7 +769,7 @@ private struct SessionDetailView: View {
             }
 
             ForEach(groupedExercises, id: \.exercise.id) { group in
-                Section(group.exercise.name) {
+                Section(group.exercise.displayName) {
                     if group.exercise.equipment.supportsResistanceProfile {
                         let profile = resistanceProfileModel(for: group.exercise.id)
                         CableResistanceProfileControl(
@@ -1047,7 +1047,7 @@ private struct ExportedSessionDetailView: View {
             }
 
             ForEach(Array(session.exercises.enumerated()), id: \.offset) { _, exercise in
-                Section(exercise.exercise_name) {
+                Section(ExerciseDisplayName.label(exercise.exercise_name)) {
                     ForEach(exercise.sets, id: \.set_index) { set in
                         HStack {
                             Text("Set \(set.set_index)")

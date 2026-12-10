@@ -50,8 +50,8 @@ final class SideDeltRevisionUITests: OpenLiftUITestCase {
         let nextThird = app.descendants(matching: .any).matching(identifier: "fixed.nextCluster.cluster-3").firstMatch
         scrollToElement(nextThird, in: app)
         XCTAssertTrue(nextThird.label.contains("Next: A"))
-        XCTAssertTrue(nextThird.label.contains("Super ROM DB Lateral Raise"))
-        XCTAssertTrue(nextThird.label.contains("Seated DB Shrugs"))
+        XCTAssertTrue(nextThird.label.contains("Lateral Raise, Super ROM DB"))
+        XCTAssertTrue(nextThird.label.contains("Shrug, Seated DB"))
     }
 
     func testNewMovementStartsWithTwoBlankRowsAndPerSideLoggingNote() throws {
@@ -82,8 +82,8 @@ final class SideDeltRevisionUITests: OpenLiftUITestCase {
         let third = app.descendants(matching: .any).matching(identifier: "fixed.nextCluster.cluster-3").firstMatch
         scrollToElement(third, in: app)
         XCTAssertTrue(third.label.contains("Next: C"))
-        XCTAssertTrue(third.label.contains("Cable Lateral Raise"))
-        XCTAssertTrue(third.label.contains("Seated DB Shrugs"))
+        XCTAssertTrue(third.label.contains("Lateral Raise, Cable"))
+        XCTAssertTrue(third.label.contains("Shrug, Seated DB"))
     }
     func testReorderedInclineStartsBlankAndAdvancesToSuperROM() throws {
         let app = launchSideDeltFixture(rows: true, order: true)
@@ -113,7 +113,7 @@ final class SideDeltRevisionUITests: OpenLiftUITestCase {
         let third = app.descendants(matching: .any).matching(identifier: "fixed.nextCluster.cluster-3").firstMatch
         scrollToElement(third, in: app)
         XCTAssertTrue(third.label.contains("Next: B"))
-        XCTAssertTrue(third.label.contains("Super ROM DB Lateral Raise"))
+        XCTAssertTrue(third.label.contains("Lateral Raise, Super ROM DB"))
 
     }
 }

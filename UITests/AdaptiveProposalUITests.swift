@@ -60,7 +60,7 @@ final class AdaptiveProposalUITests: OpenLiftUITestCase {
         let proposedPlan = app.staticTexts["2 · Design"]
         scrollToElement(proposedPlan, in: app, toward: .top)
         XCTAssertTrue(proposedPlan.waitForExistence(timeout: 5))
-        for (exercise, direction) in [("Flat DB Press", ScrollDestination.bottom), ("Cable Row", .top)] {
+        for (exercise, direction) in [("Press, Flat DB", ScrollDestination.bottom), ("Row, Cable", .top)] {
             let plannedExercise = app.staticTexts[exercise]
             scrollToElement(plannedExercise, in: app, toward: direction)
             XCTAssertTrue(plannedExercise.exists)

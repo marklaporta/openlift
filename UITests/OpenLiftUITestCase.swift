@@ -99,6 +99,22 @@ class OpenLiftUITestCase: XCTestCase {
 
     /// Menu items appear with an animation; tapping before the item is hittable
     /// can be dropped. Wait for it, tap, then wait for the menu to close.
+    /// Picks an exercise in the Log tab's muscle → movement → variant picker
+    /// by its stored name, using the picker's search field.
+    func pickLogExercise(_ storedName: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let picker = app.buttons["log.exercisePicker"].firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), file: file, line: line)
+        picker.tap()
+        let search = app.searchFields["Find an exercise"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "Exercise picker opens", file: file, line: line)
+        search.tap()
+        search.typeText(storedName)
+        let option = app.buttons["exercisePicker.option.\(storedName)"].firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 5), "\(storedName) is offered", file: file, line: line)
+        option.tap()
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), "Picker closes after choosing", file: file, line: line)
+    }
+
     func tapMenuItem(_ label: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let item = app.buttons[label].firstMatch
         let ready = expectation(for: NSPredicate(format: "exists == true AND isHittable == true"), evaluatedWith: item)

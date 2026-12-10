@@ -26,7 +26,7 @@ struct AdaptiveProgramEditorView: View {
     private var activeExercises: [Exercise] {
         exercises
             .filter(\.isActive)
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
     }
 
     var body: some View {
@@ -300,7 +300,7 @@ struct AdaptiveProgramEditorView: View {
                 )
             ) {
                 ForEach(activeExercises, id: \.id) { exercise in
-                    Text(exercise.name).tag(exercise.id)
+                    Text(exercise.displayName).tag(exercise.id)
                 }
             }
 

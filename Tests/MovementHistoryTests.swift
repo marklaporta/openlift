@@ -37,7 +37,9 @@ final class MovementHistoryTests: XCTestCase {
         XCTAssertEqual(results[0].name, "CS DB Row")
         XCTAssertEqual(MovementHistoryService.matching(results, query: "  dumbbell PRESS ").count, 2)
         XCTAssertTrue(MovementHistoryService.matching(results, query: "nothing").isEmpty)
-        XCTAssertEqual(MovementHistoryService.matching(results, query: "", alphabetical: true)[0].name, "CS DB Row")
+        // Alphabetical order follows display labels: "Press, Flat DB" before "Row, CS DB".
+        XCTAssertEqual(MovementHistoryService.matching(results, query: "", alphabetical: true).last?.name, "CS DB Row")
+        XCTAssertEqual(MovementHistoryService.matching(results, query: "row, cs").map(\.name), ["CS DB Row"])
     }
     func testClusterEvidenceFiltersSkippedUnbackedAndPreservesSetupBoundaries() throws {
         let press = exercise(), other = exercise("Other")

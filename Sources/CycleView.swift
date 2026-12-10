@@ -899,7 +899,7 @@ private struct AdaptiveExerciseSelectionEditorView: View {
                             Picker("Foundation exercise", selection: pinnedBinding(for: muscle)) {
                                 Text("Choose exercise").tag(Optional<UUID>.none)
                                 ForEach(compoundExercises(for: muscle), id: \.id) { exercise in
-                                    Text("\(exercise.name) · Compound").tag(Optional(exercise.id))
+                                    Text("\(exercise.displayName) · Compound").tag(Optional(exercise.id))
                                 }
                             }
                             Text("Other available exercises")
@@ -976,7 +976,7 @@ private struct AdaptiveExerciseSelectionEditorView: View {
                     && $0.primaryMuscle == muscle
                     && !AdaptiveExposureControllerService.isReverseHyper($0)
             }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
     }
 
     private func compoundExercises(for muscle: MuscleGroup) -> [Exercise] {
@@ -985,7 +985,7 @@ private struct AdaptiveExerciseSelectionEditorView: View {
 
     private func exerciseAvailabilityLabel(_ exercise: Exercise) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(exercise.name)
+            Text(exercise.displayName)
             Text(exercise.type == .compound ? "Compound · hard/core" : "Isolation · accessory")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -1449,7 +1449,7 @@ private struct DayEditorSection: View {
                     )) {
                         Text("Select").tag(Optional<UUID>.none)
                         ForEach(exercises.filter { $0.isActive && $0.primaryMuscle == slot.muscle }, id: \.id) { exercise in
-                            Text(exercise.name).tag(Optional(exercise.id))
+                            Text(exercise.displayName).tag(Optional(exercise.id))
                         }
                     }
 

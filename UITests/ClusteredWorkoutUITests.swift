@@ -136,8 +136,8 @@ final class ClusteredWorkoutUITests: OpenLiftUITestCase {
         XCTAssertTrue(scope.waitForExistence(timeout: 5))
         scope.tap()
 
-        scrollToElement(app.staticTexts["Flat DB Press"], in: app)
-        XCTAssertTrue(app.staticTexts["Flat DB Press"].exists)
+        scrollToElement(app.staticTexts["Press, Flat DB"], in: app)
+        XCTAssertTrue(app.staticTexts["Press, Flat DB"].exists)
         XCTAssertTrue(app.buttons["workout.swap.cluster-1.0.0"].exists)
 
         let weight = app.textFields["fixed.weight.Flat DB Press.1"]

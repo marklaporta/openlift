@@ -271,7 +271,7 @@ struct AdaptiveWorkoutView: View {
                 ForEach(complex.exercises.sorted(by: { $0.position < $1.position })) { exercise in
                     HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(exercise.exerciseName)
+                            Text(ExerciseDisplayName.label(exercise.exerciseName))
                             Text("\(exercise.prescribedSetCount) set\(exercise.prescribedSetCount == 1 ? "" : "s")")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -294,7 +294,7 @@ struct AdaptiveWorkoutView: View {
                                     Image(systemName: "arrow.up")
                                 }
                                 .disabled(!canMoveMovement(exercise, in: plan, direction: .earlier))
-                                .accessibilityLabel("Move \(exercise.exerciseName) earlier")
+                                .accessibilityLabel("Move \(ExerciseDisplayName.label(exercise.exerciseName)) earlier")
                                 .accessibilityIdentifier("adaptive.moveEarlier.\(exercise.occurrenceId.uuidString)")
                                 Button {
                                     moveMovement(exercise, in: plan, direction: .later)
@@ -302,7 +302,7 @@ struct AdaptiveWorkoutView: View {
                                     Image(systemName: "arrow.down")
                                 }
                                 .disabled(!canMoveMovement(exercise, in: plan, direction: .later))
-                                .accessibilityLabel("Move \(exercise.exerciseName) later")
+                                .accessibilityLabel("Move \(ExerciseDisplayName.label(exercise.exerciseName)) later")
                                 .accessibilityIdentifier("adaptive.moveLater.\(exercise.occurrenceId.uuidString)")
                             }
                             HStack(spacing: 5) {
@@ -316,13 +316,13 @@ struct AdaptiveWorkoutView: View {
                                 } label: {
                                     Image(systemName: "arrow.left.arrow.right")
                                 }
-                                .accessibilityLabel("Substitute \(exercise.exerciseName)")
+                                .accessibilityLabel("Substitute \(ExerciseDisplayName.label(exercise.exerciseName))")
                                 Button(role: .destructive) {
                                     removeMovement(exercise, from: plan)
                                 } label: {
                                     Image(systemName: "minus.circle")
                                 }
-                                .accessibilityLabel("Remove \(exercise.exerciseName)")
+                                .accessibilityLabel("Remove \(ExerciseDisplayName.label(exercise.exerciseName))")
                                 .accessibilityIdentifier("adaptive.removeMovement.\(exercise.occurrenceId.uuidString)")
                             }
                         }
@@ -391,7 +391,7 @@ struct AdaptiveWorkoutView: View {
 
                     ForEach(complex.exercises.sorted(by: { $0.position < $1.position })) { snapshot in
                         if isExerciseSkipped(snapshot, plan: plan) {
-                            Section(snapshot.exerciseName) {
+                            Section(ExerciseDisplayName.label(snapshot.exerciseName)) {
                                 Label("Skipped", systemImage: "forward.end")
                                     .foregroundStyle(.secondary)
                                 Button {
@@ -399,7 +399,7 @@ struct AdaptiveWorkoutView: View {
                                 } label: {
                                     Label("Restore Exercise", systemImage: "arrow.uturn.backward")
                                 }
-                                .accessibilityLabel("Restore \(snapshot.exerciseName)")
+                                .accessibilityLabel("Restore \(ExerciseDisplayName.label(snapshot.exerciseName))")
                                 .accessibilityIdentifier("adaptive.restore.\(snapshot.occurrenceId.uuidString)")
                             }
                         } else {
@@ -533,7 +533,7 @@ struct AdaptiveWorkoutView: View {
                     let rows = completedRows.filter { $0.occurrenceId == exercise.occurrenceId }.sorted { $0.setIndex < $1.setIndex }
                     if !rows.isEmpty {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(exercise.exerciseName).font(.subheadline.weight(.semibold))
+                            Text(ExerciseDisplayName.label(exercise.exerciseName)).font(.subheadline.weight(.semibold))
                             Text(rows.map { GripperLoadPresentation.set($0.weight, reps: $0.reps, exerciseId: exercise.exerciseId, name: exercise.exerciseName) }.joined(separator: " · "))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -553,7 +553,7 @@ struct AdaptiveWorkoutView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(complex.primaryMuscle.displayName)
                             .font(.headline)
-                        Text(complex.components.map(\.exerciseName).joined(separator: " + "))
+                        Text(complex.components.map { ExerciseDisplayName.label($0.exerciseName) }.joined(separator: " + "))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -2141,7 +2141,7 @@ private struct AdaptiveExerciseSection: View {
             }
         } header: {
             HStack(spacing: 8) {
-                Text(title)
+                Text(ExerciseDisplayName.label(title))
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .textCase(nil)
@@ -2169,7 +2169,7 @@ private struct AdaptiveExerciseSection: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .accessibilityLabel("Edit \(title)")
+                .accessibilityLabel("Edit \(ExerciseDisplayName.label(title))")
                 Button(action: onRemoveSet) { MinusGlyph() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
