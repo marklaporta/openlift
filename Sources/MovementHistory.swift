@@ -52,8 +52,12 @@ enum MovementHistoryService {
         let adaptiveRows = Dictionary(grouping: adaptiveSetEntries.filter { $0.isLocked && $0.reps > 0 }, by: \.adaptiveSessionId)
         let snapshots = Dictionary(grouping: occurrences, by: \.sessionId)
         var performances: [MovementHistoryPerformance] = []
+        struct ProfileKey: Hashable { let session: UUID; let exercise: UUID; let occurrence: UUID? }
+        let profilesByKey = Dictionary(grouping: profiles) {
+            ProfileKey(session: $0.sessionId, exercise: $0.exerciseId, occurrence: $0.occurrenceId)
+        }
         func profile(_ session: UUID, _ exercise: UUID, _ occurrence: UUID? = nil) -> ResistanceProfileValue? {
-            let matches = profiles.filter { $0.sessionId == session && $0.exerciseId == exercise && $0.occurrenceId == occurrence }
+            let matches = profilesByKey[ProfileKey(session: session, exercise: exercise, occurrence: occurrence)] ?? []
             // Ambiguous profiles must never become an arbitrary comparison setup.
             let values = Set(matches.compactMap { ResistanceProfileService.value($0) })
             return values.count == 1 ? values.first : nil
@@ -114,10 +118,18 @@ enum MovementHistoryService {
                 }
             }
         }
+        // Resolved once: the consolidation check scans the whole catalog.
+        let csdbCanonical = CSDBRowIdentity.canonical(in: exercises)
         func canonical(_ performance: MovementHistoryPerformance) -> Exercise? {
             if let id = performance.exerciseID,
                id != CSDBRowIdentity.canonicalID && !CSDBRowIdentity.legacyIDs.contains(id) { return nil }
-            return CSDBRowIdentity.resolve(id: performance.exerciseID, name: performance.name, exercises: exercises)
+            // Same rule as CSDBRowIdentity.resolve(id:name:exercises:).
+            guard let csdbCanonical else { return nil }
+            let id = performance.exerciseID
+            guard id == CSDBRowIdentity.canonicalID
+                    || id.map(CSDBRowIdentity.legacyIDs.contains) == true
+                    || CSDBRowIdentity.matches(performance.name) else { return nil }
+            return csdbCanonical
         }
         func identity(_ performance: MovementHistoryPerformance) -> String {
             if let canonical = canonical(performance) {

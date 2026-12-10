@@ -557,7 +557,8 @@ enum FixedCycleWorkoutService {
         progressionOccurrences: [ClusterOccurrenceRecord] = [],
         resistanceRequirement: ResistanceProfileLookupRequirement = .notApplicable,
         resistanceProfiles: [ExerciseResistanceProfile] = [],
-        exercises: [Exercise] = []
+        exercises: [Exercise] = [],
+        historyIndex: ExerciseEffortHistoryIndex? = nil
     ) -> ExerciseEffortLookupResult? {
         ExerciseEffortLookupService.fixedCycleEffort(
             exerciseId: exerciseId,
@@ -572,7 +573,8 @@ enum FixedCycleWorkoutService {
             progressionOccurrences: progressionOccurrences,
             resistanceRequirement: resistanceRequirement,
             resistanceProfiles: resistanceProfiles,
-            exercises: exercises
+            exercises: exercises,
+            historyIndex: historyIndex
         )
     }
 
@@ -972,6 +974,9 @@ struct WorkoutView: View {
     @State private var observedLocalDateKey = FixedCycleWorkoutService.localDateKey(for: .now)
     @State private var pendingFixedMutation: PendingFixedMutation?
     @State private var pendingSkipContext: SkipContext?
+    /// Bumped after a cluster or workout completes so the device confirms the
+    /// save with a success haptic at the moment it lands.
+    @State private var completionFeedbackTick = 0
     private let dateRefresh = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
     private var trainingMode: TrainingMode {
@@ -1063,6 +1068,7 @@ struct WorkoutView: View {
                 rotationWorkoutContent
             }
         }
+        .sensoryFeedback(.success, trigger: completionFeedbackTick)
         .sheet(item: $swapContext) { context in
             let currentExercise = exercises.first(where: { $0.id == context.currentExerciseId })
             ExerciseSwapSheet(
@@ -1282,11 +1288,15 @@ struct WorkoutView: View {
                             .foregroundStyle(.orange)
                         }
 
+                        let historyIndex = makeHistoryIndex()
+                        let profileSnapshots = ResistanceProfileService.snapshots(resistanceProfiles)
+                        let draftEntries = draftEntriesByExercise(sessionId: draftSession.id)
                         ForEach(resolvedSlots(for: activeDay, sessionId: draftSession.id)) { resolved in
                             let resolvedExercise = exercises.first(where: { $0.id == resolved.exerciseId })
                             let source = prefillEffort(
                                 exerciseId: resolved.exerciseId,
-                                session: draftSession
+                                session: draftSession,
+                                historyIndex: historyIndex
                             )
                             let resistanceProfile = try? ResistanceProfileService.profile(
                                 workoutKind: .fixed,
@@ -1298,15 +1308,13 @@ struct WorkoutView: View {
                             ExerciseSection(
                                 slot: resolved.slot,
                                 exercise: resolvedExercise,
-                                entries: entries(for: resolved.exerciseId, sessionId: draftSession.id),
+                                entries: draftEntries[resolved.exerciseId] ?? [],
                                 isExecutionEnabled: isFixedExecutionEnabled,
                                 prefillSource: source.map { $0.compactSummary(exerciseId: resolved.exerciseId, name: resolvedExercise?.name) },
                                 resistanceProfile: resistanceProfile.map(
                                     ResistanceProfileService.snapshot
                                 ),
-                                resistanceProfiles: ResistanceProfileService.snapshots(
-                                    resistanceProfiles
-                                ),
+                                resistanceProfiles: profileSnapshots,
                                 sessionId: draftSession.id,
                                 bufferCoordinator: entryBufferCoordinator,
                                 allowsProgramEdits: true,
@@ -1471,6 +1479,9 @@ struct WorkoutView: View {
         let displayGroups = ClusterWorkoutDisplayGroup.make(
             selections: clusterSelections, sessionId: session.id, occurrences: clusterOccurrences
         )
+        let historyIndex = makeHistoryIndex()
+        let profileSnapshots = ResistanceProfileService.snapshots(resistanceProfiles)
+        let draftEntries = draftEntriesByExercise(sessionId: session.id)
         ForEach(displayGroups) { group in
             let selection = group.selection
             let completed = FixedCycleClusterProgramService.occurrence(
@@ -1531,7 +1542,8 @@ struct WorkoutView: View {
                         let source = prefillEffort(
                             exerciseId: resolved.exerciseId,
                             session: session,
-                            progressionKey: key
+                            progressionKey: key,
+                            historyIndex: historyIndex
                         )
                         let resistanceProfile = try? ResistanceProfileService.profile(
                             workoutKind: .fixed,
@@ -1578,11 +1590,11 @@ struct WorkoutView: View {
                         ExerciseSection(
                             slot: slot,
                             exercise: exercise,
-                            entries: entries(for: resolved.exerciseId, sessionId: session.id),
+                            entries: draftEntries[resolved.exerciseId] ?? [],
                             isExecutionEnabled: isFixedExecutionEnabled,
                             prefillSource: source.map { $0.compactSummary(exerciseId: resolved.exerciseId, name: exercise?.name) },
                             resistanceProfile: resistanceProfile.map(ResistanceProfileService.snapshot),
-                            resistanceProfiles: ResistanceProfileService.snapshots(resistanceProfiles),
+                            resistanceProfiles: profileSnapshots,
                             sessionId: session.id,
                             bufferCoordinator: entryBufferCoordinator,
                             allowsProgramEdits: false,
@@ -2048,6 +2060,7 @@ struct WorkoutView: View {
             try WorkoutCompletionService.completeCluster(
                 selection, session: session, modelContext: modelContext
             )
+            completionFeedbackTick += 1
             scheduleDraftExport()
         } catch {
             errorMessage = error.localizedDescription
@@ -2064,6 +2077,7 @@ struct WorkoutView: View {
             try WorkoutCompletionService.finishFixed(
                 session: session, cycle: cycle, template: template, modelContext: modelContext
             )
+            completionFeedbackTick += 1
             draftExportGeneration += 1
             draftExportTask?.cancel()
             draftExportTask = nil
@@ -2139,13 +2153,15 @@ struct WorkoutView: View {
                 ($0, $0.exerciseId, nil)
             }
         }
+        let historyIndex = makeHistoryIndex()
         for resolved in resolvedSlots {
             let slot = resolved.slot
             let progressionKey = resolved.progressionKey
             let effort = prefillEffort(
                 exerciseId: resolved.exerciseId,
                 session: session,
-                progressionKey: progressionKey
+                progressionKey: progressionKey,
+                historyIndex: historyIndex
             )
             let setCount = FixedCycleWorkoutService.draftSetCount(
                 defaultSetCount: slot.defaultSetCount,
@@ -2732,10 +2748,27 @@ struct WorkoutView: View {
         }
     }
 
+    private func makeHistoryIndex() -> ExerciseEffortHistoryIndex {
+        ExerciseEffortHistoryIndex(
+            adaptiveSetEntries: adaptiveSetEntries,
+            rotationSetEntries: setEntries,
+            resistanceProfiles: resistanceProfiles,
+            exercises: exercises
+        )
+    }
+
+    /// Draft rows for one session grouped by exercise, so each rendered
+    /// section reads its rows without rescanning every stored set.
+    private func draftEntriesByExercise(sessionId: UUID) -> [UUID: [SetEntry]] {
+        Dictionary(grouping: setEntries.filter { $0.sessionId == sessionId }, by: \.exerciseId)
+            .mapValues { $0.sorted { $0.setIndex < $1.setIndex } }
+    }
+
     private func prefillEffort(
         exerciseId: UUID,
         session: Session,
-        progressionKey: String? = nil
+        progressionKey: String? = nil,
+        historyIndex: ExerciseEffortHistoryIndex? = nil
     ) -> ExerciseEffortLookupResult? {
         return FixedCycleWorkoutService.prefillEffort(
             exerciseId: exerciseId,
@@ -2751,7 +2784,8 @@ struct WorkoutView: View {
                 sessionId: session.id
             ),
             resistanceProfiles: resistanceProfiles,
-            exercises: exercises
+            exercises: exercises,
+            historyIndex: historyIndex
         )
     }
 
@@ -3205,9 +3239,13 @@ struct WorkoutView: View {
             .filter { $0.status == .completed || $0.finishedAt != nil || $0.exportStatus == .success }
             .sorted { ($0.finishedAt ?? $0.createdAt) > ($1.finishedAt ?? $1.createdAt) }
 
+        // One pass over stored sets instead of one full scan per session.
+        let rowsBySession = Dictionary(grouping: setEntries.filter {
+            $0.exerciseId == exerciseId && $0.reps > 0 && $0.isLocked
+        }, by: \.sessionId)
+
         for session in completed {
-            let sets = setEntries
-                .filter { $0.sessionId == session.id && $0.exerciseId == exerciseId && $0.reps > 0 && $0.isLocked }
+            let sets = (rowsBySession[session.id] ?? [])
                 .sorted { $0.setIndex < $1.setIndex }
                 .map { ExerciseEffortSet(setIndex: $0.setIndex, weight: $0.weight, reps: $0.reps) }
             guard !sets.isEmpty else { continue }
@@ -3254,40 +3292,29 @@ struct WorkoutView: View {
     }
 
     private func exportedEfforts(exerciseName: String) -> [ExerciseEffort] {
-        let fileManager = FileManager.default
         let directories = SessionExportService.ExportEnvironment.live().exportDirectories
 
         var efforts: [ExerciseEffort] = []
         let targetName = exerciseName.lowercased()
 
-        for directory in directories {
-            guard let urls = try? fileManager.contentsOfDirectory(
-                at: directory,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-            ) else { continue }
-
-            for fileURL in urls where fileURL.pathExtension == "json" && fileURL.lastPathComponent.hasPrefix("workout-") {
-                guard let data = try? Data(contentsOf: fileURL),
-                      let payload = SessionExportService.decodeExportPayload(data: data, fileURL: fileURL),
-                      let date = SessionExportService.parseExportDate(payload.date),
-                      let exercise = payload.exercises.first(where: { $0.exercise_name.lowercased() == targetName }) else {
-                    continue
-                }
-
-                efforts.append(
-                    ExerciseEffort(
-                        id: payload.session_id,
-                        date: date,
-                        cycleName: payload.cycle_name,
-                        dayLabel: "Day \(payload.cycle_day_index + 1)",
-                        resistanceProfile: exercise.resistance_profile?.value,
-                        sets: exercise.sets.map {
-                            ExerciseEffortSet(setIndex: $0.set_index, weight: $0.weight, reps: $0.reps)
-                        }
-                    )
-                )
+        for payload in SessionExportService.exportPayloadCache.values(in: directories) {
+            guard let date = SessionExportService.parseExportDate(payload.date),
+                  let exercise = payload.exercises.first(where: { $0.exercise_name.lowercased() == targetName }) else {
+                continue
             }
+
+            efforts.append(
+                ExerciseEffort(
+                    id: payload.session_id,
+                    date: date,
+                    cycleName: payload.cycle_name,
+                    dayLabel: "Day \(payload.cycle_day_index + 1)",
+                    resistanceProfile: exercise.resistance_profile?.value,
+                    sets: exercise.sets.map {
+                        ExerciseEffortSet(setIndex: $0.set_index, weight: $0.weight, reps: $0.reps)
+                    }
+                )
+            )
         }
 
         let deduped = Dictionary(grouping: efforts, by: \.id).compactMap { _, grouped in
@@ -3582,6 +3609,9 @@ private struct ExerciseSection: View {
                         "fixed.lock.\(exercise?.name ?? "unknown").\(entry.setIndex)"
                     )
                     .accessibilityLabel(entry.isLocked ? "Edit set \(entry.setIndex)" : "Complete set \(entry.setIndex)")
+                    .sensoryFeedback(trigger: entry.isLocked) { _, isLocked in
+                        isLocked ? .impact(weight: .medium) : .selection
+                    }
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
                     .disabled(!isExecutionEnabled)

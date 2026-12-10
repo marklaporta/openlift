@@ -137,8 +137,11 @@ extension CSDBRowIdentity {
         guard resolve(id: exerciseID, name: nil, exercises: exercises) != nil else { return nil }
         let ids = historicalIDs(for: exerciseID, exercises: exercises)
         var result: [ExerciseEffort] = []
+        // Filter once and group by session rather than rescanning every row per session.
+        let fixedRows = Dictionary(grouping: entries.filter { ids.contains($0.exerciseId) && $0.isLocked && $0.reps > 0 }, by: \.sessionId)
+        let adaptiveRows = Dictionary(grouping: adaptiveEntries.filter { ids.contains($0.exerciseId) && $0.isLocked && $0.reps > 0 }, by: \.adaptiveSessionId)
         for session in sessions where session.status == .completed || session.finishedAt != nil || session.exportStatus == .success {
-            let groups = Dictionary(grouping: entries.filter { $0.sessionId == session.id && ids.contains($0.exerciseId) && $0.isLocked && $0.reps > 0 }, by: \.exerciseId)
+            let groups = Dictionary(grouping: fixedRows[session.id] ?? [], by: \.exerciseId)
             for (id, rows) in groups {
                 result.append(ExerciseEffort(id: "\(session.id.uuidString)|\(id.uuidString)",
                     date: session.finishedAt ?? session.createdAt, cycleName: session.cycleNameSnapshot ?? "Rotation",
@@ -148,7 +151,7 @@ extension CSDBRowIdentity {
             }
         }
         for session in adaptiveSessions where session.status == .completed {
-            let groups = Dictionary(grouping: adaptiveEntries.filter { $0.adaptiveSessionId == session.id && ids.contains($0.exerciseId) && $0.isLocked && $0.reps > 0 }, by: \.occurrenceId)
+            let groups = Dictionary(grouping: adaptiveRows[session.id] ?? [], by: \.occurrenceId)
             for (occurrenceID, rows) in groups {
                 guard let id = rows.first?.exerciseId else { continue }
                 result.append(ExerciseEffort(id: "\(session.id.uuidString)|\(occurrenceID.uuidString)",
