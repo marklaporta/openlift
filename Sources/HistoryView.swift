@@ -106,17 +106,35 @@ struct HistoryView: View {
             exports: exportedSessions)
     }
 
-    private var filteredMovements: [MovementHistory] {
+    private func filteredMovements(_ movements: [MovementHistory]) -> [MovementHistory] {
         MovementHistoryService.matching(movements, query: searchText, alphabetical: alphabetical)
     }
 
-    private var filteredTimeline: [HistoryTimelineEntry] {
+    private func filteredTimeline(matching filteredMovements: () -> [MovementHistory]) -> [HistoryTimelineEntry] {
         guard hasSearchQuery else { return timelineEntries }
-        let ids = Set(filteredMovements.flatMap { $0.performances.map(\.sessionID) })
+        let ids = Set(filteredMovements().flatMap { $0.performances.map(\.sessionID) })
         return timelineEntries.filter { ids.contains($0.id) }
     }
 
+    /// Exercise counts for every workout row, built in one pass instead of one
+    /// full scan of stored sets per row.
+    private var exerciseCountsBySession: [UUID: Int] {
+        var exercisesBySession: [UUID: Set<UUID>] = [:]
+        for entry in setEntries where entry.isLocked && entry.reps > 0 {
+            exercisesBySession[entry.sessionId, default: []].insert(entry.exerciseId)
+        }
+        return exercisesBySession.mapValues(\.count)
+    }
+
     var body: some View {
+        // Each projection walks the whole history, so build it once per render
+        // and only for the mode that is on screen.
+        let movements = !showsWorkouts ? self.movements : []
+        let filteredMovements = !showsWorkouts ? filteredMovements(movements) : []
+        let filteredTimeline = showsWorkouts
+            ? filteredTimeline(matching: { self.filteredMovements(self.movements) })
+            : []
+        let exerciseCounts = showsWorkouts ? exerciseCountsBySession : [:]
         NavigationStack {
             List {
                 Section {
@@ -183,7 +201,7 @@ struct HistoryView: View {
                                     session: session,
                                     cycleName: cycleName(for: session),
                                     dayLabel: dayLabel(for: session),
-                                    exerciseCount: exerciseCount(for: session)
+                                    exerciseCount: exerciseCounts[session.id] ?? 0
                                 )
                             }
                         }
@@ -230,10 +248,6 @@ struct HistoryView: View {
             activeCycles: activeCycles,
             templates: templates
         )
-    }
-
-    private func exerciseCount(for session: Session) -> Int {
-        Set(setEntries.filter { $0.sessionId == session.id && $0.reps > 0 && $0.isLocked }.map(\.exerciseId)).count
     }
 
     private func reloadExportedSessions() {
@@ -947,25 +961,12 @@ struct ExportedSessionSummary: Identifiable {
                     clusterOccurrences: payload.fixed_cycle?.cluster_occurrences)
     }
 
+    static let fileCache = ExportFileDecodeCache<ExportedSessionSummary> { data, fileURL in
+        decode(data: data, fileURL: fileURL)
+    }
+
     static func loadAll(environment: SessionExportService.ExportEnvironment = .live()) -> [ExportedSessionSummary] {
-        let fileManager = FileManager.default
-        let directories = environment.exportDirectories
-
-        var results: [ExportedSessionSummary] = []
-
-        for dir in directories {
-            guard let urls = try? fileManager.contentsOfDirectory(
-                at: dir,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-            ) else { continue }
-
-            for fileURL in urls where fileURL.pathExtension == "json" && fileURL.lastPathComponent.hasPrefix("workout-") {
-                guard let data = try? Data(contentsOf: fileURL),
-                      let summary = decode(data: data, fileURL: fileURL) else { continue }
-                results.append(summary)
-            }
-        }
+        let results = fileCache.values(in: environment.exportDirectories)
 
         // Keep newest unique sessions if file mirrors exist in iCloud and local docs.
         let deduped = Dictionary(grouping: results, by: { $0.id.lowercased() }).compactMap { _, grouped in

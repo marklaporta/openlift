@@ -547,9 +547,13 @@ struct LogWorkoutView: View {
             .filter { $0.status == .completed || $0.finishedAt != nil || $0.exportStatus == .success }
             .sorted { ($0.finishedAt ?? $0.createdAt) > ($1.finishedAt ?? $1.createdAt) }
 
+        // One pass over stored sets instead of one full scan per session.
+        let rowsBySession = Dictionary(grouping: setEntries.filter {
+            $0.exerciseId == exerciseId && $0.reps > 0 && $0.isLocked
+        }, by: \.sessionId)
+
         for session in completed {
-            let sets = setEntries
-                .filter { $0.sessionId == session.id && $0.exerciseId == exerciseId && $0.reps > 0 && $0.isLocked }
+            let sets = (rowsBySession[session.id] ?? [])
                 .sorted { $0.setIndex < $1.setIndex }
                 .map { ExerciseEffortSet(setIndex: $0.setIndex, weight: $0.weight, reps: $0.reps) }
             guard !sets.isEmpty else { continue }
@@ -619,40 +623,29 @@ struct LogWorkoutView: View {
     }
 
     private func exportedEfforts(exerciseName: String) -> [ExerciseEffort] {
-        let fileManager = FileManager.default
         let directories = SessionExportService.ExportEnvironment.live().exportDirectories
 
         var efforts: [ExerciseEffort] = []
         let targetName = exerciseName.lowercased()
 
-        for directory in directories {
-            guard let urls = try? fileManager.contentsOfDirectory(
-                at: directory,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-            ) else { continue }
-
-            for fileURL in urls where fileURL.pathExtension == "json" && fileURL.lastPathComponent.hasPrefix("workout-") {
-                guard let data = try? Data(contentsOf: fileURL),
-                      let payload = SessionExportService.decodeExportPayload(data: data, fileURL: fileURL),
-                      let date = SessionExportService.parseExportDate(payload.date),
-                      let exercise = payload.exercises.first(where: { $0.exercise_name.lowercased() == targetName }) else {
-                    continue
-                }
-
-                efforts.append(
-                    ExerciseEffort(
-                        id: payload.session_id,
-                        date: date,
-                        cycleName: payload.cycle_name,
-                        dayLabel: "Day \(payload.cycle_day_index + 1)",
-                        resistanceProfile: exercise.resistance_profile?.value,
-                        sets: exercise.sets.map {
-                            ExerciseEffortSet(setIndex: $0.set_index, weight: $0.weight, reps: $0.reps)
-                        }
-                    )
-                )
+        for payload in SessionExportService.exportPayloadCache.values(in: directories) {
+            guard let date = SessionExportService.parseExportDate(payload.date),
+                  let exercise = payload.exercises.first(where: { $0.exercise_name.lowercased() == targetName }) else {
+                continue
             }
+
+            efforts.append(
+                ExerciseEffort(
+                    id: payload.session_id,
+                    date: date,
+                    cycleName: payload.cycle_name,
+                    dayLabel: "Day \(payload.cycle_day_index + 1)",
+                    resistanceProfile: exercise.resistance_profile?.value,
+                    sets: exercise.sets.map {
+                        ExerciseEffortSet(setIndex: $0.set_index, weight: $0.weight, reps: $0.reps)
+                    }
+                )
+            )
         }
 
         let deduped = Dictionary(grouping: efforts, by: \.id).compactMap { _, grouped in

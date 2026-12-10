@@ -1768,10 +1768,7 @@ final class ClusterOccurrenceRecord {
     }
 
     var exerciseSnapshots: [ClusterExerciseProgressionSnapshot] {
-        (try? JSONDecoder().decode(
-            [ClusterExerciseProgressionSnapshot].self,
-            from: exerciseSnapshotsData
-        )) ?? []
+        ClusterSnapshotDecodeCache.shared.snapshots(for: exerciseSnapshotsData)
     }
 
     /// Explicit name-only repair entry point. Does not alter identity, dose,
@@ -1814,5 +1811,35 @@ final class ClusterOccurrenceRecord {
 
     static func key(sessionId: UUID, clusterID: String) -> String {
         "\(sessionId.uuidString)|\(clusterID)"
+    }
+}
+
+/// Occurrence snapshots are immutable JSON evidence that views and prefill
+/// lookups read many times per render. Decoding is memoized by the exact
+/// encoded bytes, so a corrected occurrence (new bytes) decodes afresh and no
+/// SwiftData schema or model checksum changes.
+final class ClusterSnapshotDecodeCache: @unchecked Sendable {
+    static let shared = ClusterSnapshotDecodeCache()
+
+    private let lock = NSLock()
+    private var storage: [Data: [ClusterExerciseProgressionSnapshot]] = [:]
+    private let limit = 4096
+
+    func snapshots(for data: Data) -> [ClusterExerciseProgressionSnapshot] {
+        lock.lock()
+        if let cached = storage[data] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+        let decoded = (try? JSONDecoder().decode(
+            [ClusterExerciseProgressionSnapshot].self,
+            from: data
+        )) ?? []
+        lock.lock()
+        if storage.count >= limit { storage.removeAll(keepingCapacity: true) }
+        storage[data] = decoded
+        lock.unlock()
+        return decoded
     }
 }

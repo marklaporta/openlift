@@ -2449,6 +2449,110 @@ enum ResistanceProfileLookupRequirement: Equatable {
 /// The one repeat-last lookup used by Fixed Cycle and Adaptive. It copies
 /// literal completed rows; readiness, feedback, recovery timing, and missed
 /// days never adjust the result.
+/// One-pass projection of the history arrays that effort lookups scan. Every
+/// lookup used to rescan all set entries once per session (and rescan the
+/// exercise catalog once per entry), which grew quadratically with history.
+/// The index keeps the same eligibility rules: locked, positive-rep rows only,
+/// in their original order, and a resistance profile only when exactly one
+/// row matches its occurrence identity.
+struct ExerciseEffortHistoryIndex {
+    struct RotationRow {
+        let exerciseId: UUID
+        let setIndex: Int
+        let weight: Double
+        let reps: Int
+    }
+
+    struct AdaptiveRow {
+        let exerciseId: UUID
+        let occurrenceId: UUID
+        let setIndex: Int
+        let weight: Double
+        let reps: Int
+    }
+
+    struct ProfileKey: Hashable {
+        let workoutKind: ResistanceProfileWorkoutKind
+        let sessionId: UUID
+        let exerciseId: UUID
+        let occurrenceId: UUID?
+    }
+
+    let rotationRowsBySession: [UUID: [RotationRow]]
+    let adaptiveRowsBySession: [UUID: [AdaptiveRow]]
+    let profilesByKey: [ProfileKey: [ExerciseResistanceProfile]]
+    let hasCanonicalCSDBRow: Bool
+
+    init(
+        adaptiveSetEntries: [AdaptiveSetEntry],
+        rotationSetEntries: [SetEntry],
+        resistanceProfiles: [ExerciseResistanceProfile],
+        exercises: [Exercise]
+    ) {
+        var rotation: [UUID: [RotationRow]] = [:]
+        for entry in rotationSetEntries where entry.isLocked {
+            let reps = entry.reps
+            guard reps > 0 else { continue }
+            rotation[entry.sessionId, default: []].append(RotationRow(
+                exerciseId: entry.exerciseId,
+                setIndex: entry.setIndex,
+                weight: entry.weight,
+                reps: reps
+            ))
+        }
+        var adaptive: [UUID: [AdaptiveRow]] = [:]
+        for entry in adaptiveSetEntries where entry.isLocked {
+            let reps = entry.reps
+            guard reps > 0 else { continue }
+            adaptive[entry.adaptiveSessionId, default: []].append(AdaptiveRow(
+                exerciseId: entry.exerciseId,
+                occurrenceId: entry.occurrenceId,
+                setIndex: entry.setIndex,
+                weight: entry.weight,
+                reps: reps
+            ))
+        }
+        var profiles: [ProfileKey: [ExerciseResistanceProfile]] = [:]
+        for profile in resistanceProfiles {
+            profiles[ProfileKey(
+                workoutKind: profile.workoutKind,
+                sessionId: profile.sessionId,
+                exerciseId: profile.exerciseId,
+                occurrenceId: profile.occurrenceId
+            ), default: []].append(profile)
+        }
+        rotationRowsBySession = rotation
+        adaptiveRowsBySession = adaptive
+        profilesByKey = profiles
+        hasCanonicalCSDBRow = CSDBRowIdentity.canonical(in: exercises) != nil
+    }
+
+    /// Same result as `CSDBRowIdentity.historicalIDs(for:exercises:)`.
+    func historicalIDs(for id: UUID) -> Set<UUID> {
+        guard hasCanonicalCSDBRow,
+              id == CSDBRowIdentity.canonicalID || CSDBRowIdentity.legacyIDs.contains(id) else { return [id] }
+        return CSDBRowIdentity.legacyIDs.union([CSDBRowIdentity.canonicalID])
+    }
+
+    /// Same result as `try? ResistanceProfileService.profile(...)` followed
+    /// by `ResistanceProfileService.value`: duplicates resolve to nil.
+    func profileValue(
+        workoutKind: ResistanceProfileWorkoutKind,
+        sessionId: UUID,
+        exerciseId: UUID,
+        occurrenceId: UUID?
+    ) -> ResistanceProfileValue? {
+        let matches = profilesByKey[ProfileKey(
+            workoutKind: workoutKind,
+            sessionId: sessionId,
+            exerciseId: exerciseId,
+            occurrenceId: occurrenceId
+        )] ?? []
+        guard matches.count == 1 else { return nil }
+        return ResistanceProfileService.value(matches[0])
+    }
+}
+
 enum ExerciseEffortLookupService {
     static func fixedCycleEffort(
         exerciseId: UUID,
@@ -2463,15 +2567,23 @@ enum ExerciseEffortLookupService {
         progressionOccurrences: [ClusterOccurrenceRecord] = [],
         resistanceRequirement: ResistanceProfileLookupRequirement = .notApplicable,
         resistanceProfiles: [ExerciseResistanceProfile] = [],
-        exercises: [Exercise] = []
+        exercises: [Exercise] = [],
+        historyIndex: ExerciseEffortHistoryIndex? = nil
     ) -> ExerciseEffortLookupResult? {
+        let index = historyIndex ?? ExerciseEffortHistoryIndex(
+            adaptiveSetEntries: adaptiveSetEntries,
+            rotationSetEntries: rotationSetEntries,
+            resistanceProfiles: resistanceProfiles,
+            exercises: exercises
+        )
+        let historicalIDs = index.historicalIDs(for: exerciseId)
         if let progressionKey {
             let identityBySession = Dictionary(
                 progressionOccurrences.compactMap { occurrence -> (UUID, ClusterExerciseProgressionSnapshot)? in
                     guard let snapshot = occurrence.exerciseSnapshots.first(where: {
                         (($0.progressionKey == progressionKey) || FixedCycleClusterProgramService.acceptsBalancedHistory(
                             requestedKey: progressionKey, exerciseId: exerciseId, snapshot: $0, occurrence: occurrence))
-                            && CSDBRowIdentity.historicalIDs(for: exerciseId, exercises: exercises).contains($0.exerciseId)
+                            && historicalIDs.contains($0.exerciseId)
                             && $0.completionStatus == .performed
                     }) else { return nil }
                     return (occurrence.sessionId, snapshot)
@@ -2489,9 +2601,8 @@ enum ExerciseEffortLookupService {
                     session: session,
                     exerciseId: snapshot.exerciseId,
                     matchKind: .sameProgressionIdentity,
-                    entries: rotationSetEntries,
+                    index: index,
                     resistanceRequirement: resistanceRequirement,
-                    resistanceProfiles: resistanceProfiles,
                     historicalProfileOverride: snapshot.resistanceProfile,
                     usesHistoricalProfileOverride: true
                 )
@@ -2501,7 +2612,8 @@ enum ExerciseEffortLookupService {
                     adaptiveSessions: adaptiveSessions, adaptiveSetEntries: adaptiveSetEntries,
                     rotationSessions: rotationSessions, rotationSetEntries: rotationSetEntries,
                     excludingSessionIds: Set(progressionOccurrences.map(\.sessionId)),
-                    resistanceRequirement: resistanceRequirement, resistanceProfiles: resistanceProfiles, exercises: exercises)
+                    resistanceRequirement: resistanceRequirement, resistanceProfiles: resistanceProfiles, exercises: exercises,
+                    historyIndex: index)
                 return preferred(sameIdentity + [legacy].compactMap { $0 })
             }
             if let result = preferred(sameIdentity) { return result }
@@ -2519,19 +2631,20 @@ enum ExerciseEffortLookupService {
                 excludingSessionIds: Set(progressionOccurrences.map(\.sessionId)),
                 resistanceRequirement: resistanceRequirement,
                 resistanceProfiles: resistanceProfiles,
-                exercises: exercises
+                exercises: exercises,
+                historyIndex: index
             )
         }
+        let orderedHistoricalIDs = historicalIDs.sorted { $0.uuidString < $1.uuidString }
         let sameDay = rotationSessions.flatMap { session -> [ExerciseEffortLookupResult] in
             guard session.id != excludingSessionId,
                   session.status == .completed,
                   session.cycleInstanceId == cycleInstanceId,
                   session.cycleDayIndex == cycleDayIndex,
                   session.dayLabelSnapshot != "Off-Schedule" else { return [] }
-            return CSDBRowIdentity.historicalIDs(for: exerciseId, exercises: exercises).sorted { $0.uuidString < $1.uuidString }.compactMap { historicalID in
+            return orderedHistoricalIDs.compactMap { historicalID in
                 rotationResult(session: session, exerciseId: historicalID, matchKind: .sameCycleDay,
-                    entries: rotationSetEntries, resistanceRequirement: resistanceRequirement,
-                    resistanceProfiles: resistanceProfiles)
+                    index: index, resistanceRequirement: resistanceRequirement)
             }
         }
         if let result = preferred(sameDay) {
@@ -2547,7 +2660,8 @@ enum ExerciseEffortLookupService {
             rotationSetEntries: rotationSetEntries,
             resistanceRequirement: resistanceRequirement,
             resistanceProfiles: resistanceProfiles,
-            exercises: exercises
+            exercises: exercises,
+            historyIndex: index
         )
     }
 
@@ -2562,8 +2676,16 @@ enum ExerciseEffortLookupService {
         excludingSessionIds: Set<UUID> = [],
         resistanceRequirement: ResistanceProfileLookupRequirement = .notApplicable,
         resistanceProfiles: [ExerciseResistanceProfile] = [],
-        exercises: [Exercise] = []
+        exercises: [Exercise] = [],
+        historyIndex: ExerciseEffortHistoryIndex? = nil
     ) -> ExerciseEffortLookupResult? {
+        let index = historyIndex ?? ExerciseEffortHistoryIndex(
+            adaptiveSetEntries: adaptiveSetEntries,
+            rotationSetEntries: rotationSetEntries,
+            resistanceProfiles: resistanceProfiles,
+            exercises: exercises
+        )
+        let historicalIDs = index.historicalIDs(for: exerciseId)
         let adaptive = adaptiveSessions.flatMap { session -> [ExerciseEffortLookupResult] in
             guard session.status == .completed,
                   session.id != excludingSessionId,
@@ -2571,12 +2693,12 @@ enum ExerciseEffortLookupService {
                   !excludingSessionIds.contains(session.id) else {
                 return []
             }
-            let occurrenceRows = Dictionary(grouping: adaptiveSetEntries.filter {
-                    $0.adaptiveSessionId == session.id
-                        && CSDBRowIdentity.historicalIDs(for: exerciseId, exercises: exercises).contains($0.exerciseId)
-                        && $0.isLocked
-                        && $0.reps > 0
-                }, by: \AdaptiveSetEntry.occurrenceId)
+            let occurrenceRows = Dictionary(
+                grouping: (index.adaptiveRowsBySession[session.id] ?? []).filter {
+                    historicalIDs.contains($0.exerciseId)
+                },
+                by: \.occurrenceId
+            )
             return occurrenceRows.map { occurrenceId, entries in
                 let rows = entries.sorted { $0.setIndex < $1.setIndex }.map {
                     ComparableSetRow(
@@ -2586,13 +2708,12 @@ enum ExerciseEffortLookupService {
                         isLocked: true
                     )
                 }
-                let profile = (try? ResistanceProfileService.profile(
+                let profile = index.profileValue(
                     workoutKind: .adaptive,
                     sessionId: session.id,
                     exerciseId: entries[0].exerciseId,
-                    occurrenceId: occurrenceId,
-                    in: resistanceProfiles
-                )).flatMap(ResistanceProfileService.value)
+                    occurrenceId: occurrenceId
+                )
                 return ExerciseEffortLookupResult(
                     sessionId: session.id,
                     completedAt: session.finishedAt ?? session.createdAt,
@@ -2607,15 +2728,16 @@ enum ExerciseEffortLookupService {
             }
         }
 
+        let orderedHistoricalIDs = historicalIDs.sorted { $0.uuidString < $1.uuidString }
         let rotation = rotationSessions.flatMap { session -> [ExerciseEffortLookupResult] in
             guard session.id != excludingSessionId,
                   !excludingSessionIds.contains(session.id) else { return [] }
             // Never concatenate identities within a session: each retains its
             // own profile and literal dose, even when both aliases were logged.
-            return CSDBRowIdentity.historicalIDs(for: exerciseId, exercises: exercises).sorted { $0.uuidString < $1.uuidString }.compactMap { historicalID in
+            return orderedHistoricalIDs.compactMap { historicalID in
                 rotationResult(session: session, exerciseId: historicalID,
-                    matchKind: .globalLatest, entries: rotationSetEntries,
-                    resistanceRequirement: resistanceRequirement, resistanceProfiles: resistanceProfiles)
+                    matchKind: .globalLatest, index: index,
+                    resistanceRequirement: resistanceRequirement)
             }
         }
         return preferred(adaptive + rotation)
@@ -2625,20 +2747,15 @@ enum ExerciseEffortLookupService {
         session: Session,
         exerciseId: UUID,
         matchKind: ExerciseEffortMatchKind,
-        entries: [SetEntry],
+        index: ExerciseEffortHistoryIndex,
         resistanceRequirement: ResistanceProfileLookupRequirement,
-        resistanceProfiles: [ExerciseResistanceProfile],
         historicalProfileOverride: ResistanceProfileValue? = nil,
         usesHistoricalProfileOverride: Bool = false
     ) -> ExerciseEffortLookupResult? {
-        guard session.status == .completed else { return nil }
-        let rows = entries
-            .filter {
-                $0.sessionId == session.id
-                    && $0.exerciseId == exerciseId
-                    && $0.isLocked
-                    && $0.reps > 0
-            }
+        guard let sessionRows = index.rotationRowsBySession[session.id],
+              session.status == .completed else { return nil }
+        let rows = sessionRows
+            .filter { $0.exerciseId == exerciseId }
             .sorted { $0.setIndex < $1.setIndex }
             .map {
                 ComparableSetRow(
@@ -2649,24 +2766,24 @@ enum ExerciseEffortLookupService {
                 )
             }
         guard !rows.isEmpty else { return nil }
-        let kind: ResistanceProfileWorkoutKind = session.dayLabelSnapshot == "Off-Schedule"
-            ? .adHoc
-            : .fixed
-        let storedProfile = (try? ResistanceProfileService.profile(
-            workoutKind: kind,
-            sessionId: session.id,
-            exerciseId: exerciseId,
-            occurrenceId: nil,
-            in: resistanceProfiles
-        )).flatMap(ResistanceProfileService.value)
-        let profile = usesHistoricalProfileOverride ? historicalProfileOverride : storedProfile
+        let dayLabel = session.dayLabelSnapshot
+        let isOffSchedule = dayLabel == "Off-Schedule"
+        let kind: ResistanceProfileWorkoutKind = isOffSchedule ? .adHoc : .fixed
+        let profile = usesHistoricalProfileOverride
+            ? historicalProfileOverride
+            : index.profileValue(
+                workoutKind: kind,
+                sessionId: session.id,
+                exerciseId: exerciseId,
+                occurrenceId: nil
+            )
         return ExerciseEffortLookupResult(
             sessionId: session.id,
             completedAt: session.finishedAt ?? session.createdAt,
-            sourceKind: session.dayLabelSnapshot == "Off-Schedule" ? .adHoc : .fixedCycle,
+            sourceKind: isOffSchedule ? .adHoc : .fixedCycle,
             matchKind: matchKind,
             cycleName: session.cycleNameSnapshot,
-            dayLabel: session.dayLabelSnapshot,
+            dayLabel: dayLabel,
             rows: rows,
             resistanceProfile: profile,
             profileComparison: comparison(requirement: resistanceRequirement, historical: profile, exerciseId: exerciseId)
@@ -2723,6 +2840,12 @@ enum AdaptivePrefillService {
         resistanceProfiles: [ExerciseResistanceProfile] = [],
         exercises: [Exercise] = []
     ) {
+        let historyIndex = ExerciseEffortHistoryIndex(
+            adaptiveSetEntries: adaptiveSetEntries,
+            rotationSetEntries: rotationSetEntries,
+            resistanceProfiles: resistanceProfiles,
+            exercises: exercises
+        )
         for complex in plan.complexes {
             for exercise in complex.exercises {
                 let previous = latestRows(
@@ -2736,7 +2859,8 @@ enum AdaptivePrefillService {
                         ? .cable(currentResistanceProfiles[exercise.occurrenceId])
                         : .notApplicable,
                     resistanceProfiles: resistanceProfiles,
-                    exercises: exercises
+                    exercises: exercises,
+                    historyIndex: historyIndex
                 )
                 if !previous.isEmpty {
                     exercise.prescribedSetCount = previous.count
@@ -2754,7 +2878,8 @@ enum AdaptivePrefillService {
         rotationSetEntries: [SetEntry],
         resistanceRequirement: ResistanceProfileLookupRequirement = .notApplicable,
         resistanceProfiles: [ExerciseResistanceProfile] = [],
-        exercises: [Exercise] = []
+        exercises: [Exercise] = [],
+        historyIndex: ExerciseEffortHistoryIndex? = nil
     ) -> [ComparableSetRow] {
         return latestRows(
             exerciseId: exercise.exerciseId,
@@ -2765,7 +2890,8 @@ enum AdaptivePrefillService {
             rotationSetEntries: rotationSetEntries,
             resistanceRequirement: resistanceRequirement,
             resistanceProfiles: resistanceProfiles,
-            exercises: exercises
+            exercises: exercises,
+            historyIndex: historyIndex
         )
     }
 
@@ -2778,7 +2904,8 @@ enum AdaptivePrefillService {
         rotationSetEntries: [SetEntry],
         resistanceRequirement: ResistanceProfileLookupRequirement = .notApplicable,
         resistanceProfiles: [ExerciseResistanceProfile] = [],
-        exercises: [Exercise] = []
+        exercises: [Exercise] = [],
+        historyIndex: ExerciseEffortHistoryIndex? = nil
     ) -> [ComparableSetRow] {
         ExerciseEffortLookupService.globalEffort(
             exerciseId: exerciseId,
@@ -2789,7 +2916,8 @@ enum AdaptivePrefillService {
             rotationSetEntries: rotationSetEntries,
             resistanceRequirement: resistanceRequirement,
             resistanceProfiles: resistanceProfiles,
-            exercises: exercises
+            exercises: exercises,
+            historyIndex: historyIndex
         ).flatMap { $0.isComparable ? $0.rows : nil } ?? []
     }
 
@@ -2805,6 +2933,12 @@ enum AdaptivePrefillService {
         exercises: [Exercise] = []
     ) -> [UUID: [Int: AdaptiveSetPrefill]] {
         var result: [UUID: [Int: AdaptiveSetPrefill]] = [:]
+        let historyIndex = ExerciseEffortHistoryIndex(
+            adaptiveSetEntries: adaptiveSetEntries,
+            rotationSetEntries: rotationSetEntries,
+            resistanceProfiles: resistanceProfiles,
+            exercises: exercises
+        )
         for complex in plan.complexes {
             for exercise in complex.exercises {
                 let previous = rows(
@@ -2818,7 +2952,8 @@ enum AdaptivePrefillService {
                         ? .cable(currentResistanceProfiles[exercise.occurrenceId])
                         : .notApplicable,
                     resistanceProfiles: resistanceProfiles,
-                    exercises: exercises
+                    exercises: exercises,
+                    historyIndex: historyIndex
                 )
                 guard !previous.isEmpty else { continue }
                 // Preserve the literal qualifying effort, including its exact

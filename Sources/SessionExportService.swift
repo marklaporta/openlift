@@ -2731,21 +2731,10 @@ enum AdaptiveExportService {
         }
     }
 
+    static let payloadFileCache = ExportFileDecodeCache<PayloadV2> { data, _ in decode(data) }
+
     static func loadPayloads(environment: SessionExportService.ExportEnvironment = .live()) -> [PayloadV2] {
-        let fileManager = FileManager.default
-        let directories = environment.exportDirectories
-        var found: [PayloadV2] = []
-        for directory in directories {
-            guard let files = try? fileManager.contentsOfDirectory(
-                at: directory,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-            ) else { continue }
-            for file in files where file.pathExtension == "json" && file.lastPathComponent.hasPrefix("workout-") {
-                guard let data = try? Data(contentsOf: file), let payload = decode(data) else { continue }
-                found.append(payload)
-            }
-        }
+        let found = payloadFileCache.values(in: environment.exportDirectories)
         return Dictionary(grouping: found, by: \.session_id).compactMap { _, copies in copies.first }
     }
 
@@ -3015,5 +3004,82 @@ private actor CompletedWorkoutExportWriter {
         try SessionExportService.writeCompletedExport(
             snapshot, requireICloudMirror: requireICloudMirror, environment: environment
         )
+    }
+}
+
+/// Workout export files are immutable once written, but several screens used
+/// to re-read and re-decode every one of them on the main thread each time
+/// they needed exported history (for example on every added set). This keeps
+/// each file's decoded value until its size or modification date changes, so
+/// a rewritten or newly downloaded file is always decoded afresh.
+final class ExportFileDecodeCache<Value>: @unchecked Sendable {
+    private struct Stamp: Equatable {
+        let modifiedAt: Date
+        let size: Int
+    }
+
+    private let lock = NSLock()
+    private var storage: [URL: (stamp: Stamp, value: Value?)] = [:]
+    private let decode: (Data, URL) -> Value?
+
+    init(decode: @escaping (Data, URL) -> Value?) {
+        self.decode = decode
+    }
+
+    /// Decoded `workout-*.json` files in directory order. Unreadable or
+    /// undecodable files are skipped, exactly as an uncached read would.
+    func values(in directories: [URL]) -> [Value] {
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+        var results: [Value] = []
+        for directory in directories {
+            guard let urls = try? FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: keys,
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+            for fileURL in urls where fileURL.pathExtension == "json" && fileURL.lastPathComponent.hasPrefix("workout-") {
+                if let value = value(for: fileURL, keys: Set(keys)) {
+                    results.append(value)
+                }
+            }
+        }
+        return results
+    }
+
+    func removeAll() {
+        lock.lock()
+        storage.removeAll()
+        lock.unlock()
+    }
+
+    private func value(for fileURL: URL, keys: Set<URLResourceKey>) -> Value? {
+        let resource = try? fileURL.resourceValues(forKeys: keys)
+        let stamp = resource.flatMap { values -> Stamp? in
+            guard let modifiedAt = values.contentModificationDate,
+                  let size = values.fileSize else { return nil }
+            return Stamp(modifiedAt: modifiedAt, size: size)
+        }
+        if let stamp {
+            lock.lock()
+            let cached = storage[fileURL]
+            lock.unlock()
+            if let cached, cached.stamp == stamp {
+                return cached.value
+            }
+        }
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        let decoded = decode(data, fileURL)
+        if let stamp {
+            lock.lock()
+            storage[fileURL] = (stamp, decoded)
+            lock.unlock()
+        }
+        return decoded
+    }
+}
+
+extension SessionExportService {
+    static let exportPayloadCache = ExportFileDecodeCache<ExportPayload> { data, fileURL in
+        decodeExportPayload(data: data, fileURL: fileURL)
     }
 }
