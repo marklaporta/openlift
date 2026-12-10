@@ -72,7 +72,14 @@ final class SwapExerciseUITests: OpenLiftUITestCase {
 
         let repsField = app.textFields["Reps"].firstMatch
         XCTAssertTrue(repsField.waitForExistence(timeout: 10))
-        repsField.tap()
+        // On a cold launch the first tap can land while the weight edit is
+        // still committing; wait for focus and tap again if it did not move.
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        for _ in 0..<3 {
+            repsField.tap()
+            let gained = expectation(for: focused, evaluatedWith: repsField)
+            if XCTWaiter().wait(for: [gained], timeout: 2) == .completed { break }
+        }
         repsField.typeText("1")
 
         let doneButton = app.buttons["Done"].firstMatch
